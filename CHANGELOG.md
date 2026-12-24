@@ -8,7 +8,7 @@ The first release. The provider adapters follow each provider's documentation an
 
 ### Security
 
-- `System.Security.Cryptography.Pkcs` and `System.Security.Cryptography.Xml`, which MimeKit and Data Protection bring in, are pinned to 10.0.14 against GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7, GHSA-7hqp-7c5m-4vq6, GHSA-c399-9853-6jmj and GHSA-r955-8q5j-3h83; the Microsoft packages are on 10.0.14.
+- `Microsoft.Bcl.Cryptography`, `Microsoft.Extensions.Validation`, `System.Security.Cryptography.Pkcs` and `System.Security.Cryptography.Xml`, which other packages bring in, are pinned to 10.0.16 against GHSA-jhxf-6qff-p2jg, GHSA-rqwp-67g9-2w53, GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7, GHSA-7hqp-7c5m-4vq6, GHSA-c399-9853-6jmj and GHSA-r955-8q5j-3h83; the Microsoft packages are on 10.0.16.
 
 ### Fixed
 
