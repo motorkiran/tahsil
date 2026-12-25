@@ -1,0 +1,78 @@
+name: NuGet
+
+# Publishes the packages of a released version on NuGet: the very files of its GitHub release, once their provenance
+# shows that release.yml built them from the version's tag. release.yml starts it; it can also be started by hand for a
+# version that is not on NuGet yet. Packages that are already there are skipped.
+#
+# There is no API key to keep: nuget.org trusts this repository, this file and the "nuget" environment (Trusted
+# Publishing), and gives each run a key that lasts an hour. Renaming any of them breaks that trust.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version, such as 0.2.0
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: nuget
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish ${{ inputs.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: nuget
+    permissions:
+      contents: read
+      attestations: read
+      # Proves to nuget.org which workflow is asking.
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check the version
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Give the version without the v, such as 0.2.0."
+            exit 1
+          fi
+
+      - name: Download the release's packages
+        run: gh release download "v$VERSION" --pattern "*.nupkg" --pattern "*.snupkg" --dir packages
+
+      # The symbols are attested from the version after 0.2.0 on. Without that, NuGet's own check remains: it takes only
+      # the symbols of the exact assemblies in the package.
+      - name: Verify where the packages come from
+        run: |
+          verify() {
+            gh attestation verify "$1" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
+              --source-ref "refs/tags/v$VERSION" --deny-self-hosted-runners
+            echo "Verified $1"
+          }
+          for package in packages/*.nupkg; do verify "$package"; done
+          if [[ "$VERSION" != 0.2.0 ]]; then
+            for symbols in packages/*.snupkg; do verify "$symbols"; done
+          fi
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      # Right before the push, because the key is short-lived.
+      - name: Get a key from NuGet
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: osaman
+
+      # The symbol packages beside them go along.
+      - name: Publish
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
