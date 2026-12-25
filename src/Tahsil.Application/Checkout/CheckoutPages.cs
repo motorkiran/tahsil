@@ -176,6 +176,7 @@ public sealed class CheckoutPages(
         ?? session.CustomerDetails?.Locale
         ?? server.Value.DefaultLocale;
 
+    /// <summary>What the page shows, or <see langword="null"/> when no connection takes the session's currency.</summary>
     /// <param name="session">An open or just completed session.</param>
     /// <param name="locale">The page's language, as the request's culture has it.</param>
     /// <param name="cancellationToken">Cancels the read.</param>

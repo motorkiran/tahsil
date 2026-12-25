@@ -31,6 +31,7 @@ public sealed class InvoiceFinalizer(
     IOptions<InvoiceOptions> invoices,
     BillingClock clock)
 {
+    /// <summary>Finalizes a draft: it gets its number, and the customer's balance is applied to it.</summary>
     /// <param name="invoice">A draft, loaded under its lock.</param>
     /// <param name="cancellationToken">Cancels the finalization.</param>
     /// <param name="applyBalance">

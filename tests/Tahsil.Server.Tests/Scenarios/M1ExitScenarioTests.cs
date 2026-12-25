@@ -24,7 +24,7 @@ public sealed class M1ExitScenarioTests(TahsilServerFixture server)
         await using var host = server.WithSettings(new Dictionary<string, string?>
         {
             ["ConnectionStrings:Tahsil"] = server.NewDatabase("m1exit"),
-            ["Tahsil:Provisioning:FilePath"] = Path.Combine(ProjectDirectory, "Provisioning", "example.json"),
+            ["Tahsil:Provisioning:FilePath"] = Path.Join(ProjectDirectory, "Provisioning", "example.json"),
         });
 
         // An administrator creates the application's key in the panel and copies its secret.

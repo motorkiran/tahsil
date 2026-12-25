@@ -1,3 +1,4 @@
+using System.Text;
 using Tahsil.Application.Kimlik;
 using Tahsil.Server.Hosting;
 
@@ -26,20 +27,13 @@ internal static class KimlikWebhookEndpoints
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         }
 
-        if (http.Request.ContentLength > MaxBodyBytes)
-        {
-            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
-        }
-
-        using var reader = new StreamReader(http.Request.Body);
-        var body = await reader.ReadToEndAsync(http.RequestAborted);
-        if (body.Length > MaxBodyBytes)
+        if (await http.Request.ReadAtMostAsync(MaxBodyBytes, http.RequestAborted) is not { } body)
         {
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
         var headers = http.Request.Headers;
-        return await webhooks.ReceiveAsync(headers["webhook-id"], headers["webhook-timestamp"], headers["webhook-signature"], body, http.RequestAborted)
+        return await webhooks.ReceiveAsync(headers["webhook-id"], headers["webhook-timestamp"], headers["webhook-signature"], Encoding.UTF8.GetString(body), http.RequestAborted)
             ? Results.NoContent()
             : Results.Unauthorized();
     }

@@ -10,7 +10,6 @@ namespace Tahsil.Server.Api;
 /// </summary>
 internal static class ProviderNotificationEndpoints
 {
-
     public static IEndpointRouteBuilder MapProviderNotifications(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapMethods("/provider-notifications/{connectionId:guid}", [HttpMethods.Post, HttpMethods.Get], ReceiveAsync)
@@ -26,13 +25,7 @@ internal static class ProviderNotificationEndpoints
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         }
 
-        if (http.Request.ContentLength > ProviderNotifications.LargestBodyBytes)
-        {
-            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
-        }
-
-        var body = await ReadBodyAsync(http.Request, http.RequestAborted);
-        if (body is null)
+        if (await http.Request.ReadAtMostAsync(ProviderNotifications.LargestBodyBytes, http.RequestAborted) is not { } body)
         {
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
@@ -46,24 +39,5 @@ internal static class ProviderNotificationEndpoints
             RemoteAddress = http.Connection.RemoteIpAddress,
         }, http.RequestAborted);
         return Results.Text(answer.Body, answer.ContentType, statusCode: answer.Status);
-    }
-
-    /// <summary>Reads the body, or returns <see langword="null"/> when it is larger than allowed, whatever the request claimed.</summary>
-    private static async Task<byte[]?> ReadBodyAsync(HttpRequest request, CancellationToken cancellationToken)
-    {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[8192];
-        int read;
-        while ((read = await request.Body.ReadAsync(chunk, cancellationToken)) > 0)
-        {
-            if (buffer.Length + read > ProviderNotifications.LargestBodyBytes)
-            {
-                return null;
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        return buffer.ToArray();
     }
 }

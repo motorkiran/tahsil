@@ -18,15 +18,15 @@ public sealed partial class TranslationTests
     {
         var project = typeof(TranslationTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(metadata => metadata.Key == "ProjectDirectory").Value!;
-        var server = Path.GetFullPath(Path.Combine(project, "..", "..", "src", "Tahsil.Server"));
+        var server = Path.GetFullPath(Path.Join(project, "..", "..", "src", "Tahsil.Server"));
 
-        var translated = XDocument.Load(Path.Combine(server, "Resources", "SharedResource.tr.resx")).Root!
+        var translated = XDocument.Load(Path.Join(server, "Resources", "SharedResource.tr.resx")).Root!
             .Elements("data")
             .Select(data => data.Attribute("name")!.Value)
             .ToHashSet(StringComparer.Ordinal);
 
         var texts = Folders
-            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(server, folder), "*", SearchOption.AllDirectories))
+            .SelectMany(folder => Directory.EnumerateFiles(Path.Join(server, folder), "*", SearchOption.AllDirectories))
             .Where(file => file.EndsWith(".cs", StringComparison.Ordinal) || file.EndsWith(".cshtml", StringComparison.Ordinal))
             .SelectMany(file => LocalizedText().Matches(File.ReadAllText(file)))
             .Select(match => match.Groups["text"].Value)

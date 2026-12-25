@@ -32,6 +32,7 @@ public sealed record SubscriptionCreatedDetails(
 public sealed record SubscriptionUpdatedDetails(
     IReadOnlyList<string> Changed, SubscriptionStatus Status, SubscriptionStatus? PreviousStatus, string? ManagedBy = null);
 
+/// <summary>The details of <c>subscription.renewed</c>.</summary>
 /// <param name="PeriodStart">The new period's start.</param>
 /// <param name="PeriodEnd">The new period's end.</param>
 /// <param name="InvoiceId">The invoice of the renewal; none for a subscription a merchant of record runs, whose <c>invoice.paid</c> follows on its own.</param>
@@ -44,6 +45,7 @@ public sealed record SubscriptionWillRenewDetails(DateTimeOffset RenewsAt, strin
 
 public sealed record SubscriptionPastDueDetails(Guid? InvoiceId, string? FailureCode, string? ManagedBy = null);
 
+/// <summary>The details of <c>subscription.canceled</c>.</summary>
 /// <param name="Reason">Why it ended.</param>
 /// <param name="EndedAt">When it ended.</param>
 /// <param name="Refund">What was refunded with the cancellation, in minor units, when a refund was asked for.</param>

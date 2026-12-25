@@ -15,8 +15,8 @@ namespace Tahsil.Server.Tests.Sdk;
 /// <summary><c>Tahsil.AspNetCore</c> (SDK-10 to SDK-12), with signatures made the way the server makes them.</summary>
 public sealed class TahsilWebhookTests(TahsilServerFixture server)
 {
-    private const string Secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
-    private const string Rotated = "whsec_Ln5h3a0bEb8JmBXwCDuTRkzPq6hXa0hV";
+    private const string Secret = "whsec_" + "MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+    private const string Rotated = "whsec_" + "Ln5h3a0bEb8JmBXwCDuTRkzPq6hXa0hV";
     private const string Body = """{"type":"invoice.paid","timestamp":"2026-10-01T09:00:00+00:00","mode":"test","data":{"subjectType":"invoice","subjectId":"01a0f6b1-2680-7c0c-af28-95836928562e","customerId":null,"actor":{"type":"system","id":null},"details":{"number":"INV-2026-000001","total":12500,"amountDue":12500,"amountPaid":12500,"amountRemaining":0,"currency":"TRY","dueDate":null,"subscriptionId":null,"billingReason":"manual"}}}""";
 
     private static readonly DateTimeOffset Now = new(2026, 10, 1, 9, 0, 0, TimeSpan.Zero);

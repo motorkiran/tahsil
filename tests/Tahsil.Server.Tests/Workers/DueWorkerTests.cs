@@ -137,7 +137,7 @@ public sealed class DueWorkerTests(TahsilServerFixture server)
 
         (await host.QueryAsync<DateTimeOffset?>($"SELECT attention_raised_at AS \"Value\" FROM tahsil.worker_failures WHERE item_id = {broken}"))
             .Single().ShouldNotBeNull();
-        (await host.QueryAsync<string>($"SELECT action AS \"Value\" FROM tahsil.audit_events WHERE subject_id = {broken.ToString()}"))
+        (await host.QueryAsync<string>($"SELECT action AS \"Value\" FROM tahsil.audit_events WHERE subject_id = {broken}::text"))
             .ShouldBe(["worker.attention_raised"]);
 
         behavior.Failing.Clear();
@@ -188,6 +188,7 @@ public sealed class DueWorkerTests(TahsilServerFixture server)
     {
         while (await worker.RunBatchAsync(CancellationToken) > 0)
         {
+            // Each batch does its own work; an empty one ends the loop.
         }
     }
 

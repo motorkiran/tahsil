@@ -266,7 +266,7 @@ public sealed class PaddleTests
         (outcome.Status, outcome.ProviderPaymentId, outcome.ChargedAmount, outcome.SaleChanged).ShouldBe((PaymentStatus.Succeeded, Transaction, new Amount(3_289, "USD", 2), null));
         var transaction = outcome.Transaction!;
         (transaction.Status, transaction.Reason, transaction.InvoiceNumber).ShouldBe((ManagedTransactionStatus.Completed, ManagedTransactionReason.SubscriptionCreate, "325-10566"));
-        (transaction.Subtotal, transaction.Tax, transaction.Total, transaction.Charged, transaction.Fee, transaction.Earnings).ShouldBe((2_990L, 299L, 3_289L, 3_289L, (long?)214L, (long?)2_776L));
+        (transaction.Subtotal, transaction.Tax, transaction.Total, transaction.Charged, transaction.Fee, transaction.Earnings).ShouldBe((2_990L, 299L, 3_289L, 3_289L, 214L, 2_776L));
         transaction.FailedAttempts.ShouldBe(1);
         transaction.LastAttempt.ShouldBe(new ManagedAttempt { Succeeded = true, At = Now.AddSeconds(70), CardBrand = "visa", CardLast4 = "4242", CardExpMonth = 12, CardExpYear = 2030 });
         var line = transaction.Lines.ShouldHaveSingleItem();
@@ -610,7 +610,7 @@ public sealed class PaddleTests
 
     private static string Event(string type)
     {
-        using var events = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Exchanges", "paddle", "events.json")));
+        using var events = JsonDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Exchanges", "paddle", "events.json")));
         return JsonSerializer.Serialize(events.RootElement.GetProperty(type));
     }
 

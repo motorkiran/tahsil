@@ -188,6 +188,7 @@ public sealed class RotateWebhookSecretHandler(
 {
     public Task<Result<WebhookSecretResponse>> HandleAsync(Guid id, CancellationToken cancellationToken) => HandleAsync(id, null, cancellationToken);
 
+    /// <summary>Rotates to the given secret, or to a generated one.</summary>
     /// <param name="id">The endpoint.</param>
     /// <param name="secret">The new secret, such as a provisioning document's; one is generated when <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the rotation.</param>

@@ -86,7 +86,8 @@ public sealed class AdminAccessTests(TahsilServerFixture server)
         var page = await new HtmlParser().ParseDocumentAsync(await client.GetStringAsync(new Uri("/admin/signin?returnUrl=%2Fadmin&locale=en", UriKind.Relative), CancellationToken));
         var form = page.QuerySelector("form")!;
         var fields = form.QuerySelectorAll("input[type=hidden]").ToDictionary(input => input.GetAttribute("name")!, input => input.GetAttribute("value") ?? string.Empty);
-        using var signIn = await client.PostAsync(new Uri(form.GetAttribute("action")!, UriKind.Relative), new FormUrlEncodedContent(fields), CancellationToken);
+        using var content = new FormUrlEncodedContent(fields);
+        using var signIn = await client.PostAsync(new Uri(form.GetAttribute("action")!, UriKind.Relative), content, CancellationToken);
         using var panel = await client.GetAsync(new Uri("/admin", UriKind.Relative), CancellationToken);
 
         page.QuerySelector("#sign-in-provider").ShouldBeNull();

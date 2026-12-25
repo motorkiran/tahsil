@@ -29,7 +29,7 @@ public sealed class DependencyRuleTests
     public void EveryProjectInTheRepositoryIsChecked()
     {
         var projects = ProjectFolders
-            .Select(folder => Path.Combine(TahsilAssemblies.RepositoryRoot, folder))
+            .Select(folder => Path.Join(TahsilAssemblies.RepositoryRoot, folder))
             .Where(Directory.Exists)
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*.csproj", SearchOption.AllDirectories))
             .Select(Path.GetFileNameWithoutExtension);

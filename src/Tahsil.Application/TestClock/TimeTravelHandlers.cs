@@ -98,7 +98,7 @@ public static partial class IsoDuration
         int Part(string name) => match.Groups[name].Success ? int.Parse(match.Groups[name].Value, CultureInfo.InvariantCulture) : 0;
         try
         {
-            var local = TimeZoneInfo.ConvertTime(from, zone).DateTime.AddYears(Part("years")).AddMonths(Part("months")).AddDays(Part("weeks") * 7 + Part("days"));
+            var local = TimeZoneInfo.ConvertTime(from, zone).DateTime.AddYears(Part("years")).AddMonths(Part("months")).AddDays(Part("weeks") * 7d + Part("days"));
             var calendar = new DateTimeOffset(local, zone.GetUtcOffset(local));
             return calendar + new TimeSpan(Part("hours"), Part("minutes"), Part("seconds"));
         }

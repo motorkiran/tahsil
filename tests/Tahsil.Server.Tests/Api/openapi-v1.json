@@ -8948,7 +8948,8 @@
             "description": "When it last changed.",
             "format": "date-time"
           }
-        }
+        },
+        "description": "A connection to a payment provider. Its credentials are never returned."
       },
       "ConnectionTestResponse": {
         "required": [

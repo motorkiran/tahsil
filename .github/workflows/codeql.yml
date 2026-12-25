@@ -34,11 +34,33 @@ jobs:
         with:
           languages: csharp
           build-mode: manual
-          queries: security-and-quality
+          config-file: ./.github/codeql/codeql-config.yml
 
       - name: Build
         run: dotnet build --configuration Release
 
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        id: analyze
         with:
+          category: /language:csharp
+          upload: never
+
+      # What Razor and the source generators write under obj/ is compiled, so CodeQL reads it, but nobody edits it: its
+      # style alerts are dropped. Security alerts stay, wherever they are.
+      - name: Drop the style alerts of generated code
+        env:
+          RESULTS: ${{ steps.analyze.outputs.sarif-output }}
+        run: |
+          mkdir results
+          for file in "$RESULTS"/*.sarif; do
+            jq '.runs[] |= (
+              ([.tool.driver, .tool.extensions[]?] | map(.rules[]? | select(.properties["security-severity"]) | .id)) as $security
+              | .results |= map(select((.locations[0].physicalLocation.artifactLocation.uri | test("(^|/)obj/") | not) or (.ruleId | IN($security[]))))
+            )' "$file" > "results/$(basename "$file")"
+            echo "$(basename "$file"): $(jq '[.runs[].results | length] | add' "$file") alerts, $(jq '[.runs[].results | length] | add' "results/$(basename "$file")") kept"
+          done
+
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: results
           category: /language:csharp

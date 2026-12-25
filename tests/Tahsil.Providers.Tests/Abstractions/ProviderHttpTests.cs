@@ -26,9 +26,8 @@ public sealed class ProviderHttpTests
         var logger = new ListLogger();
         var context = Context(handler, logger);
 
-        var result = await ProviderHttp.SendAsync(
-            context, new HttpRequestMessage(HttpMethod.Post, "/pay") { Content = JsonContent.Create(new { apiKey = "secret-key", amount = "1.00" }) },
-            ProviderHttp.ChangeTimeout, TestContext.Current.CancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/pay") { Content = JsonContent.Create(new { apiKey = "secret-key", amount = "1.00" }) };
+        var result = await ProviderHttp.SendAsync(context, request, ProviderHttp.ChangeTimeout, TestContext.Current.CancellationToken);
 
         result.Response.ShouldNotBeNull().IsServerError.ShouldBeTrue();
         result.Response.Body.ShouldContain("ayse@example.com");
@@ -51,8 +50,8 @@ public sealed class ProviderHttpTests
             { "source": "test", "exchanges": [ { "request": { "method": "GET", "path": "/payments/1" }, "failure": "{{failure}}" } ] }
             """));
 
-        var result = await ProviderHttp.SendAsync(
-            Context(handler, new ListLogger()), new HttpRequestMessage(HttpMethod.Get, "/payments/1"), ProviderHttp.LookupTimeout, TestContext.Current.CancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/payments/1");
+        var result = await ProviderHttp.SendAsync(Context(handler, new ListLogger()), request, ProviderHttp.LookupTimeout, TestContext.Current.CancellationToken);
 
         result.Answered.ShouldBeFalse();
         result.Failure.ShouldBe(expected);
@@ -68,7 +67,8 @@ public sealed class ProviderHttpTests
         using var client = new HttpClient(slow) { BaseAddress = new Uri("https://provider.test/") };
         var context = Context(client, new ListLogger(), time);
 
-        var call = ProviderHttp.SendAsync(context, new HttpRequestMessage(HttpMethod.Get, "/payments/1"), ProviderHttp.LookupTimeout, TestContext.Current.CancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/payments/1");
+        var call = ProviderHttp.SendAsync(context, request, ProviderHttp.LookupTimeout, TestContext.Current.CancellationToken);
         await slow.Started.Task;
         time.Advance(ProviderHttp.LookupTimeout);
 
@@ -82,7 +82,8 @@ public sealed class ProviderHttpTests
         using var client = new HttpClient(slow) { BaseAddress = new Uri("https://provider.test/") };
         using var cancellation = new CancellationTokenSource();
 
-        var call = ProviderHttp.SendAsync(Context(client, new ListLogger()), new HttpRequestMessage(HttpMethod.Get, "/x"), ProviderHttp.LookupTimeout, cancellation.Token);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/x");
+        var call = ProviderHttp.SendAsync(Context(client, new ListLogger()), request, ProviderHttp.LookupTimeout, cancellation.Token);
         await slow.Started.Task;
         await cancellation.CancelAsync();
 

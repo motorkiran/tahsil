@@ -1,0 +1,18 @@
+name: Tahsil
+
+queries:
+  - uses: security-and-quality
+
+# Style rules that are wrong or beside the point here. No security rule is switched off; keep it that way.
+query-filters:
+  - exclude:
+      id:
+        # EF Core turns the values of an interpolated SQL string into parameters; none of them becomes text.
+        - cs/call-to-object-tostring
+        # Misses that anonymous types and tuples need the cast. The build reports the redundant ones (IDE0004).
+        - cs/useless-upcast
+        # The predicate of a database query is one expression, however many columns it compares.
+        - cs/complex-condition
+        # Loops that skip some items or read a value from each are meant to be loops.
+        - cs/linq/missed-where
+        - cs/linq/missed-select

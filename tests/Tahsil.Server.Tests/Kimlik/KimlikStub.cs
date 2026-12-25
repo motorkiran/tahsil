@@ -259,13 +259,13 @@ public sealed class KimlikStub(TimeProvider time) : HttpMessageHandler
     private static bool TryReadTime(JsonObject body, string name, out DateTimeOffset? value, out bool given)
     {
         value = null;
-        given = body.ContainsKey(name);
-        if (!given || body[name] is null)
+        given = body.TryGetPropertyValue(name, out var node);
+        if (node is null)
         {
             return true;
         }
 
-        var text = body[name]!.GetValue<string>();
+        var text = node.GetValue<string>();
         if (!text.EndsWith('Z') || !DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
         {
             return false;
@@ -398,7 +398,7 @@ public sealed class KimlikStub(TimeProvider time) : HttpMessageHandler
         var updated = subscription.Update(
             trialGiven ? trialEndsAt : subscription.TrialEndsAt,
             periodGiven ? periodEnd : subscription.CurrentPeriodEnd,
-            body.ContainsKey("externalReference") ? body["externalReference"]?.GetValue<string>() : subscription.ExternalReference,
+            body.TryGetPropertyValue("externalReference", out var reference) ? reference?.GetValue<string>() : subscription.ExternalReference,
             status);
         return updated ? Ok(subscription.ToJson()) : Invalid();
     }

@@ -22,7 +22,7 @@ public sealed class RepositoryTests
     [InlineData(".github/workflows/ci.yml")]
     public void TheRepositoryRoot_HasItsFiles(string path)
     {
-        File.Exists(Path.Combine(TahsilAssemblies.RepositoryRoot, path)).ShouldBeTrue();
+        File.Exists(Path.Join(TahsilAssemblies.RepositoryRoot, path)).ShouldBeTrue();
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class RepositoryTests
     [Trait("Requirement", "FND-7")]
     public void TheSdk_IsPinned_AndTestsRunOnTheTestingPlatform()
     {
-        var globalJson = JsonNode.Parse(File.ReadAllText(Path.Combine(TahsilAssemblies.RepositoryRoot, "global.json")))!;
+        var globalJson = JsonNode.Parse(File.ReadAllText(Path.Join(TahsilAssemblies.RepositoryRoot, "global.json")))!;
 
         globalJson["sdk"]!["version"]!.GetValue<string>().ShouldBe("10.0.100");
         globalJson["sdk"]!["rollForward"]!.GetValue<string>().ShouldBe("latestFeature");

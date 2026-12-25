@@ -200,13 +200,13 @@ public sealed class RecordedExchangeHandler(RecordedExchanges recording) : HttpM
             case (JsonObject expectedObject, JsonObject actualObject):
                 foreach (var (name, value) in expectedObject)
                 {
-                    if (!actualObject.ContainsKey(name))
+                    if (!actualObject.TryGetPropertyValue(name, out var found))
                     {
                         differences.Add($"{path}.{name}: missing");
                     }
                     else
                     {
-                        CompareJson($"{path}.{name}", value, actualObject[name], differences);
+                        CompareJson($"{path}.{name}", value, found, differences);
                     }
                 }
 

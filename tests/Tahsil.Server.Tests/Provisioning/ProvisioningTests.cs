@@ -151,10 +151,8 @@ public sealed class ProvisioningTests(TahsilServerFixture server)
         await using var host = Host();
         using var client = await ClientAsync(host);
 
-        using var response = await client.PostAsync(
-            new Uri("/api/v1/provisioning", UriKind.Relative),
-            new StringContent("""{ "taxRates": [{ "key": "kdv", "name": "KDV", "percentage": 20, "inclusive": true, "rate": 20 }] }""", System.Text.Encoding.UTF8, "application/json"),
-            CancellationToken);
+        using var content = new StringContent("""{ "taxRates": [{ "key": "kdv", "name": "KDV", "percentage": 20, "inclusive": true, "rate": 20 }] }""", System.Text.Encoding.UTF8, "application/json");
+        using var response = await client.PostAsync(new Uri("/api/v1/provisioning", UriKind.Relative), content, CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         Should.Throw<JsonException>(() => JsonSerializer.Deserialize<ProvisioningDocument>("""{ "discounts": [] }""", ProvisioningFile.SerializerOptions));
@@ -165,7 +163,7 @@ public sealed class ProvisioningTests(TahsilServerFixture server)
     public async Task TheSchema_MatchesTheSnapshot()
     {
         var schema = ProvisioningFile.Schema().ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-        var path = Path.GetFullPath(Path.Combine(ProjectDirectory, "..", "..", "docs", "schemas", "provisioning.schema.json"));
+        var path = Path.GetFullPath(Path.Join(ProjectDirectory, "..", "..", "docs", "schemas", "provisioning.schema.json"));
 
         if (Environment.GetEnvironmentVariable(UpdateSnapshotVariable) is not null)
         {
@@ -178,7 +176,7 @@ public sealed class ProvisioningTests(TahsilServerFixture server)
             $"The provisioning document changed. Run the tests with {UpdateSnapshotVariable}=1 and commit the new schema.");
     }
 
-    private static string ExamplePath => Path.Combine(ProjectDirectory, "Provisioning", "example.json");
+    private static string ExamplePath => Path.Join(ProjectDirectory, "Provisioning", "example.json");
 
     private static Task<ProvisioningDocument> ExampleAsync() => ProvisioningFile.ReadAsync(ExamplePath, CancellationToken);
 

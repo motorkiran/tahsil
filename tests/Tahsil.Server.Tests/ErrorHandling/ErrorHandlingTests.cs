@@ -109,10 +109,8 @@ public sealed class ErrorHandlingTests
         using var client = host.CreateClient();
 
         using var parameter = await client.GetAsync(new Uri("/api/v1/tests/items/not-a-number", UriKind.Relative), CancellationToken);
-        using var body = await client.PostAsync(
-            new Uri("/api/v1/tests/items", UriKind.Relative),
-            new StringContent("{ not json", System.Text.Encoding.UTF8, "application/json"),
-            CancellationToken);
+        using var content = new StringContent("{ not json", System.Text.Encoding.UTF8, "application/json");
+        using var body = await client.PostAsync(new Uri("/api/v1/tests/items", UriKind.Relative), content, CancellationToken);
 
         parameter.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await ReadProblemAsync(parameter))["code"]!.GetValue<string>().ShouldBe("request.invalid");

@@ -4,6 +4,18 @@ All notable changes to Tahsil are recorded here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Security
+
+- Email and legal document templates are rendered with Fluid 3, which fixes two vulnerabilities in templates from someone you do not trust ([GHSA-jfv5-rwvg-3h3v](https://github.com/sebastienros/fluid/security/advisories/GHSA-jfv5-rwvg-3h3v), [GHSA-g54m-6997-992w](https://github.com/sebastienros/fluid/security/advisories/GHSA-g54m-6997-992w)). The built-in templates come out exactly as before. If you have templates of your own, look at them once: Fluid 3 follows Liquid more closely, for example in dates and in `empty` and `blank`.
+- MailKit 5.2, with its security fixes.
+- `/webhooks/kimlik` stops reading a request at 64 KB, also when the sender does not say how long it is; before, up to the web server's own limit of 30 MB was read.
+- The cookie that remembers the language is sent only over HTTPS, unless `Tahsil:Server:RequireHttps` is off.
+
+### Changed
+
+- MudBlazor 9.17 in the admin panel, whose select fields and notifications screen readers now understand better.
+- Scalar 3.6 for the API reference at `/scalar`, which no longer loads fonts from another site.
+
 ## [0.2.0] - 2026-12-25
 
 Tahsil can now sell abroad through **Paddle**, a merchant of record: Paddle is the seller, takes care of the sales tax and the invoice, renews the subscription and retries failed payments, and Tahsil follows it. The connection is a **preview**: it is written from Paddle's documentation and tested against recorded exchanges and a stand-in for Paddle, and has not yet been run against Paddle itself. Nothing changes for the other providers.

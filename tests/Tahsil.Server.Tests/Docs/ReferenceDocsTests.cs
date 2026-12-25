@@ -17,7 +17,7 @@ public sealed partial class ReferenceDocsTests
     /// <summary>Set to rewrite the pages after an intended change.</summary>
     private const string UpdateVariable = "TAHSIL_UPDATE_SNAPSHOTS";
 
-    private static readonly string Repository = Path.GetFullPath(Path.Combine(
+    private static readonly string Repository = Path.GetFullPath(Path.Join(
         typeof(ReferenceDocsTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(metadata => metadata.Key == "ProjectDirectory").Value!, "..", ".."));
 
     [Fact]
@@ -30,7 +30,7 @@ public sealed partial class ReferenceDocsTests
 
     private static async Task CheckAsync(string name, string generated)
     {
-        var path = Path.Combine(Repository, "docs", "reference", name);
+        var path = Path.Join(Repository, "docs", "reference", name);
         if (Environment.GetEnvironmentVariable(UpdateVariable) is not null)
         {
             await File.WriteAllTextAsync(path, generated, TestContext.Current.CancellationToken);
@@ -212,7 +212,7 @@ public sealed partial class ReferenceDocsTests
 
     private static string ApiReference()
     {
-        var path = Path.Combine(Repository, "tests", "Tahsil.Server.Tests", "Api", "openapi-v1.json");
+        var path = Path.Join(Repository, "tests", "Tahsil.Server.Tests", "Api", "openapi-v1.json");
         var document = JsonNode.Parse(File.ReadAllText(path))!;
         var text = new StringBuilder();
         text.Append("""

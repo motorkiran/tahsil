@@ -132,7 +132,7 @@ public sealed class TahsilClientTests(TahsilServerFixture server)
     [Trait("Requirement", "SDK-4")]
     public void EveryOperationOfTheApi_HasAMethod()
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Join(
             typeof(TahsilClientTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(metadata => metadata.Key == "ProjectDirectory").Value!, "Api", "openapi-v1.json")));
         var operations = document.RootElement.GetProperty("paths").EnumerateObject()
             .SelectMany(path => path.Value.EnumerateObject().Where(method => method.Name is "get" or "post" or "put" or "patch" or "delete"))
@@ -147,8 +147,7 @@ public sealed class TahsilClientTests(TahsilServerFixture server)
     private async Task<ITahsilClient> ClientAsync(Recorder recorder)
     {
         var key = await server.CreateApiKeyAsync(Permissions);
-        recorder.InnerHandler = server.Server.CreateHandler();
-        var http = new HttpClient(recorder) { BaseAddress = server.Server.BaseAddress };
+        var http = server.CreateDefaultClient(server.Server.BaseAddress, recorder);
         http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key.Key);
         return new TahsilClient(http, Options.Create(new TahsilClientOptions { BaseUrl = server.Server.BaseAddress, ApiKey = key.Key }));
     }

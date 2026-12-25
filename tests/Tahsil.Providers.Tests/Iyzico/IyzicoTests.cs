@@ -150,7 +150,7 @@ public sealed class IyzicoTests
         outcome.ProviderData["paymentTransactionId"].ShouldBe("23938523");
         var card = outcome.SavedCard.ShouldNotBeNull();
         (card.ProviderCustomer, card.Token, card.Brand, card.Funding, card.Bin, card.Last4).ShouldBe(("cuk-1", "ct-1", "mastercard", "credit", "552879", "0008"));
-        (card.Issuer, card.ExpMonth, card.ExpYear, card.CardFamily).ShouldBe(("Garanti Bankası", (int?)12, (int?)2030, "Bonus"));
+        (card.Issuer, card.ExpMonth, card.ExpYear, card.CardFamily).ShouldBe(("Garanti Bankası", 12, 2030, "Bonus"));
         handler.AssertComplete();
     }
 

@@ -73,6 +73,7 @@ public sealed class ProviderConnection : AggregateRoot
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>Creates a connection after checking its key and its name.</summary>
     /// <param name="key">The connection's key.</param>
     /// <param name="provider">The adapter's key.</param>
     /// <param name="name">The display name.</param>

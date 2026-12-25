@@ -12,6 +12,7 @@ internal interface ISecretProtector
 
     byte[] Protect(ReadOnlySpan<byte> plaintext, string purpose, ReadOnlySpan<byte> associatedData = default);
 
+    /// <summary>Decrypts data that was protected for the same purpose and record.</summary>
     /// <exception cref="System.Security.Cryptography.CryptographicException">
     /// The data was tampered with, protected for another purpose or record, or with a master key that is not configured.
     /// </exception>

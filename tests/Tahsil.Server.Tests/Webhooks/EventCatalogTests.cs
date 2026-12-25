@@ -73,7 +73,7 @@ public sealed class EventCatalogTests(TahsilServerFixture server)
     [Fact]
     public void TheTable_CoversTheCatalog()
     {
-        var covered = Catalog.Select(row => (string)row.Data.Item1).Concat(EmittedLater.Keys);
+        var covered = Catalog.Select(row => row.Data.Item1).Concat(EmittedLater.Keys);
 
         covered.ShouldBe(TahsilEventTypes.All, ignoreOrder: true);
     }
@@ -83,7 +83,7 @@ public sealed class EventCatalogTests(TahsilServerFixture server)
     [MemberData(nameof(Catalog))]
     public async Task EachEvent_IsEmittedByItsScenario_WithItsDetails(string type, string[] details)
     {
-        var events = await StoryAsync();
+        var events = await StoryAsync(TellAsync);
 
         var emitted = events.Where(candidate => candidate.Type == type).ToList();
         emitted.ShouldNotBeEmpty($"no scenario emitted {type}");
@@ -112,12 +112,12 @@ public sealed class EventCatalogTests(TahsilServerFixture server)
         TahsilEventTypes.All.Where(type => type != TahsilEventTypes.Test).Where(type => WebhookEventDetails.TypeOf(type) is null).ShouldBeEmpty();
 
     /// <summary>The billing story, told once for the table: the events an application's endpoint received.</summary>
-    private async Task<IReadOnlyList<WebhookEvent>> StoryAsync()
+    private static async Task<IReadOnlyList<WebhookEvent>> StoryAsync(Func<Task<IReadOnlyList<WebhookEvent>>> tell)
     {
         await StoryGate.WaitAsync(CancellationToken);
         try
         {
-            return _story ??= await TellAsync();
+            return _story ??= await tell();
         }
         finally
         {

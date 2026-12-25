@@ -308,7 +308,8 @@ public sealed class StripeTests
         var body = Encoding.UTF8.GetBytes(
             $$$"""{"id":"{{{id}}}","object":"v2.core.event","type":"{{{type}}}","livemode":false,"created":"2026-10-01T09:00:00.000Z","related_object":{"id":"{{{objectId}}}","type":"{{{objectType}}}","url":"/v1/{{{objectType}}}s/{{{objectId}}}"}}""");
         var t = (signedAt ?? _time.GetUtcNow()).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
-        var signature = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), (byte[])[.. Encoding.UTF8.GetBytes($"{t}."), .. body]));
+        byte[] signed = [.. Encoding.UTF8.GetBytes($"{t}."), .. body];
+        var signature = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), signed));
         return new IncomingNotification
         {
             Method = "POST",

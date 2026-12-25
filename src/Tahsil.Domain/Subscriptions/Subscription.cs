@@ -274,7 +274,7 @@ public sealed class Subscription : AggregateRoot
 
         var price = items[0].Price;
         var interval = price.Interval!.Value;
-        var count = (int)price.IntervalCount!.Value;
+        var count = price.IntervalCount!.Value;
         var oneInterval = BillingPeriods.Start(now, interval, count, 1, zone);
         if (terms.TrialEnd is { } trialEnd && trialEnd <= now)
         {
@@ -326,7 +326,7 @@ public sealed class Subscription : AggregateRoot
     {
         var price = items[0].Price;
         var interval = price.Interval ?? throw new ArgumentException("A subscription sells recurring prices.", nameof(items));
-        var count = (int)price.IntervalCount!.Value;
+        var count = price.IntervalCount!.Value;
         var period = state.Period ?? new BillingPeriod(now, state.TrialEnd ?? BillingPeriods.Start(now, interval, count, 1, zone));
         var id = Guid.CreateVersion7(now);
         var subscription = new Subscription
@@ -502,7 +502,7 @@ public sealed class Subscription : AggregateRoot
             return false;
         }
 
-        (Interval, IntervalCount) = (price.Interval!.Value, (int)price.IntervalCount!.Value);
+        (Interval, IntervalCount) = (price.Interval!.Value, price.IntervalCount!.Value);
         SetItems(items, now);
         return true;
     }
@@ -708,7 +708,7 @@ public sealed class Subscription : AggregateRoot
 
         var price = items[0].Price;
         var interval = price.Interval!.Value;
-        var count = (int)price.IntervalCount!.Value;
+        var count = price.IntervalCount!.Value;
         var restarts = (interval != Interval || count != IntervalCount) && Status != SubscriptionStatus.Trialing;
         (Interval, IntervalCount) = (interval, count);
         if (restarts)

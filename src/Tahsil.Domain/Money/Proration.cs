@@ -19,7 +19,8 @@ public static class Proration
             return 0;
         }
 
-        return (period.End - clamped).Ticks / TimeSpan.TicksPerSecond / (decimal)total;
+        var remaining = (period.End - clamped).Ticks / TimeSpan.TicksPerSecond;
+        return (decimal)remaining / total;
     }
 
     /// <summary>

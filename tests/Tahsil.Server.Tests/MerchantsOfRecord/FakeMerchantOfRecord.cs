@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using Tahsil.Providers.Abstractions;
@@ -345,7 +346,7 @@ internal sealed class FakeMerchantOfRecord(TimeProvider time) : IPaymentProvider
             return new StartResult
             {
                 Presentation = new Presentation.Embed(
-                    $"<div id=\"overlay\" data-transaction=\"{sold.Id}\" data-return=\"{request.ReturnUrl}\"></div><script nonce=\"{{nonce}}\">open()</script>", [new Uri("https://cdn.seller.example/checkout.js")]),
+                    $"<div id=\"overlay\" data-transaction=\"{sold.Id}\" data-return=\"{WebUtility.HtmlEncode(request.ReturnUrl.AbsoluteUri)}\"></div><script nonce=\"{{nonce}}\">open()</script>", [new Uri("https://cdn.seller.example/checkout.js")]),
                 ProviderData = new Dictionary<string, string> { [TransactionData] = sold.Id },
                 ProviderCustomer = sold.Customer,
             };
@@ -547,7 +548,7 @@ internal sealed class FakeMerchantOfRecord(TimeProvider time) : IPaymentProvider
 
     public Task<ManagedResult<Presentation>> StartCardUpdateAsync(ProviderContext context, string subscription, Uri returnUrl, string locale, CancellationToken cancellationToken) =>
         AnswerAsync($"card {subscription}", () => ManagedResult.Ok<Presentation>(new Presentation.Embed(
-            $"<div id=\"card-form\" data-subscription=\"{subscription}\" data-return=\"{returnUrl}\"></div><script nonce=\"{{nonce}}\">open()</script>", [new Uri("https://cdn.seller.example/checkout.js")])));
+            $"<div id=\"card-form\" data-subscription=\"{subscription}\" data-return=\"{WebUtility.HtmlEncode(returnUrl.AbsoluteUri)}\"></div><script nonce=\"{{nonce}}\">open()</script>", [new Uri("https://cdn.seller.example/checkout.js")])));
 
     public Task<ManagedResult<Uri>> GetInvoiceDocumentAsync(ProviderContext context, string transaction, CancellationToken cancellationToken) =>
         AnswerAsync($"document {transaction}", () => ManagedResult.Ok(new Uri($"https://documents.seller.example/{transaction}.pdf")));
@@ -722,7 +723,7 @@ internal sealed class FakeMerchantOfRecord(TimeProvider time) : IPaymentProvider
     private static DateTimeOffset End(DateTimeOffset start, SaleInterval interval) => interval.Unit switch
     {
         SaleIntervalUnit.Day => start.AddDays(interval.Count),
-        SaleIntervalUnit.Week => start.AddDays(7 * interval.Count),
+        SaleIntervalUnit.Week => start.AddDays(7d * interval.Count),
         SaleIntervalUnit.Month => start.AddMonths(interval.Count),
         _ => start.AddYears(interval.Count),
     };

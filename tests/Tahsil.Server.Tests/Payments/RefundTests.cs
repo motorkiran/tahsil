@@ -46,7 +46,7 @@ public sealed class RefundTests(TahsilServerFixture server)
         (paid.Status, paid.AmountRefunded).ShouldBe((InvoiceStatus.Paid, 12_500));
         (charged.Status, charged.AmountRefunded).ShouldBe((PaymentStatus.Succeeded, 12_500));
         // The fake clock stands still, so both events have the same instant and no order.
-        (await host.QueryAsync<string>($"SELECT action AS \"Value\" FROM tahsil.audit_events WHERE subject_id = {refund.Id.ToString()}"))
+        (await host.QueryAsync<string>($"SELECT action AS \"Value\" FROM tahsil.audit_events WHERE subject_id = {refund.Id}::text"))
             .ShouldBe(["refund.created", "refund.succeeded"], ignoreOrder: true);
     }
 
@@ -138,10 +138,11 @@ public sealed class RefundTests(TahsilServerFixture server)
     {
         await using var host = Host();
         using var client = await host.CreateClientWithAsync(Permissions);
-        using var settings = await client.SendAsync(new HttpRequestMessage(HttpMethod.Patch, new Uri("/api/v1/provider-connections/simulator", UriKind.Relative))
+        using var change = new HttpRequestMessage(HttpMethod.Patch, new Uri("/api/v1/provider-connections/simulator", UriKind.Relative))
         {
             Content = JsonContent.Create(new { settings = new { refunds = "partial_after_settlement_day" } }, options: ApiClients.Json),
-        }, CancellationToken);
+        };
+        using var settings = await client.SendAsync(change, CancellationToken);
         settings.StatusCode.ShouldBe(HttpStatusCode.OK, await settings.Content.ReadAsStringAsync(CancellationToken));
         var (_, payment) = await PaidAsync(host, client, "4242424242424242");
 

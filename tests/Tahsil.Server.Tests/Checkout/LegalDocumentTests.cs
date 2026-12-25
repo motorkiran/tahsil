@@ -68,7 +68,7 @@ public sealed class LegalDocumentTests(TahsilServerFixture server)
     {
         var database = server.NewDatabase("legal");
         var directory = Directory.CreateTempSubdirectory("tahsil-legal-");
-        var template = Path.Combine(directory.FullName, "terms.liquid");
+        var template = Path.Join(directory.FullName, "terms.liquid");
         await File.WriteAllTextAsync(template, "<h1>{{ title }}</h1><p>Version one.</p>", CancellationToken);
 
         await using (var first = Host(database, Terms(template, "1")))

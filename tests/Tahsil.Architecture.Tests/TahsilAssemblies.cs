@@ -43,6 +43,6 @@ internal static class TahsilAssemblies
             .Single(attribute => attribute.Key == "ProjectDirectory")
             .Value!;
 
-        return Path.GetFullPath(Path.Combine(projectDirectory, "..", ".."));
+        return Path.GetFullPath(Path.Join(projectDirectory, "..", ".."));
     }
 }

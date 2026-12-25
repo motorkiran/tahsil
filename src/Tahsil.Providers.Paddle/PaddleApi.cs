@@ -116,14 +116,14 @@ internal static partial class PaddleApi
         }
 
         using var document = LenientJson.TryParse(response.Body);
-        var root = document?.RootElement;
+        var root = document?.RootElement ?? default;
         var answer = new PaddleAnswer
         {
             Status = response.Status,
-            Data = root?.PropertyAt("data")?.Clone() ?? default,
-            Meta = root?.PropertyAt("meta")?.Clone() ?? default,
-            Code = root?.TextAt("error", "code"),
-            Detail = root?.TextAt("error", "detail"),
+            Data = root.PropertyAt("data")?.Clone() ?? default,
+            Meta = root.PropertyAt("meta")?.Clone() ?? default,
+            Code = root.TextAt("error", "code"),
+            Detail = root.TextAt("error", "detail"),
             RetryAfter = response.Status == 429 ? response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(60) : null,
         };
         if (!answer.Succeeded)

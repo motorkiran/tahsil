@@ -25,6 +25,7 @@ public sealed class ListAuditEventsHandler(ITahsilDbContext context, IAuthorizer
 {
     private static readonly Keyset<AuditEvent, Guid> Newest = new("newest", auditEvent => auditEvent.Id, auditEvent => auditEvent.Id, Descending: true);
 
+    /// <summary>A page of the events that match the filters.</summary>
     /// <param name="query">The filters.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <param name="authorize">

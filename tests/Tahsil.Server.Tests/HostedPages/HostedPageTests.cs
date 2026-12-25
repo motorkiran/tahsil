@@ -121,4 +121,18 @@ public sealed class HostedPageTests
         response.Headers.Location!.OriginalString.ShouldBe(expected);
         response.Headers.GetValues("Set-Cookie").ShouldContain(cookie => cookie.StartsWith(".AspNetCore.Culture=c%3Den%7Cuic%3Den", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [Trait("Requirement", "FND-41")]
+    [InlineData("https://billing.example.com/", "true", true)]
+    [InlineData("http://localhost/", "false", false)]
+    public async Task TheLanguageCookie_IsSentOnlyOverHttps_WhereTahsilRequiresIt(string publicUrl, string requireHttps, bool secure)
+    {
+        using var host = new TestHost(new Dictionary<string, string?> { ["Tahsil:Server:PublicUrl"] = publicUrl, ["Tahsil:Server:RequireHttps"] = requireHttps });
+        using var client = host.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri(publicUrl) });
+
+        using var response = await client.GetAsync(new Uri("/culture/en", UriKind.Relative), CancellationToken);
+
+        response.Headers.GetValues("Set-Cookie").ShouldHaveSingleItem().Contains("; secure", StringComparison.Ordinal).ShouldBe(secure);
+    }
 }

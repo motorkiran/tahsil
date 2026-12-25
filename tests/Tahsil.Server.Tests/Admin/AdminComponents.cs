@@ -20,6 +20,7 @@ internal sealed class AdminComponents : BunitContext
     // The components wait on the database of the test server, which a parallel test run keeps busy.
     static AdminComponents() => DefaultWaitTimeout = TimeSpan.FromSeconds(10);
 
+    /// <summary>Signs an administrator in to the components of a Tahsil under test.</summary>
     /// <param name="server">The Tahsil under test.</param>
     /// <param name="role">The administrator's panel role.</param>
     /// <param name="withProviders">

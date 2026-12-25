@@ -58,7 +58,7 @@ public sealed partial class RequirementCoverageTests
     [Fact]
     public void EveryRequirement_IsTested_OrAccountedFor()
     {
-        var specifications = Path.Combine(TahsilAssemblies.RepositoryRoot, "docs", "specs");
+        var specifications = Path.Join(TahsilAssemblies.RepositoryRoot, "docs", "specs");
         Assert.SkipUnless(Directory.Exists(specifications), "The specifications are not in this checkout.");
 
         var defined = Directory.EnumerateFiles(specifications, "*.md", SearchOption.AllDirectories)
@@ -66,7 +66,7 @@ public sealed partial class RequirementCoverageTests
             .Select(match => match.Groups["id"].Value)
             .ToHashSet(StringComparer.Ordinal);
 
-        var tested = Directory.EnumerateFiles(Path.Combine(TahsilAssemblies.RepositoryRoot, "tests"), "*.cs", SearchOption.AllDirectories)
+        var tested = Directory.EnumerateFiles(Path.Join(TahsilAssemblies.RepositoryRoot, "tests"), "*.cs", SearchOption.AllDirectories)
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             // This file's lists name requirements too; only its trait counts.
             .SelectMany(file => (file.EndsWith(nameof(RequirementCoverageTests) + ".cs", StringComparison.Ordinal) ? Trait() : Reference()).Matches(File.ReadAllText(file)))
@@ -78,7 +78,7 @@ public sealed partial class RequirementCoverageTests
         report.AddRange(Deferred.Select(item => $"  {item.Key}: {item.Value}"));
 
         // Test output only shows for failures, so the report is also written next to the test binaries.
-        File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "requirement-coverage.txt"), report);
+        File.WriteAllLines(Path.Join(AppContext.BaseDirectory, "requirement-coverage.txt"), report);
         foreach (var line in report)
         {
             TestContext.Current.TestOutputHelper?.WriteLine(line);

@@ -6,6 +6,7 @@ namespace Tahsil.Application.Common;
 /// </summary>
 public interface IOutbox
 {
+    /// <summary>Queues a message; it is delivered once the unit of work commits.</summary>
     /// <param name="message">What to deliver.</param>
     /// <param name="after">How long to wait before the first delivery.</param>
     void Enqueue<TMessage>(TMessage message, TimeSpan after = default)

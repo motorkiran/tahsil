@@ -93,12 +93,11 @@ public sealed class LoadTests(TahsilServerFixture server, ITestOutputHelper outp
         var count = int.TryParse(Environment.GetEnvironmentVariable("TAHSIL_LOAD_RENEWALS"), CultureInfo.InvariantCulture, out var asked) ? asked : 1_000;
         await using var host = Host("load_renewals");
         using var api = await ClientAsync(host);
-        var subscriptions = new ConcurrentBag<Guid>();
         await System.Threading.Tasks.Parallel.ForEachAsync(Enumerable.Range(0, count), new ParallelOptions { MaxDegreeOfParallelism = Parallel, CancellationToken = CancellationToken }, async (_, _) =>
         {
             var customer = await CompanyAsync(api);
             await SaveCardAsync(api, customer, "4242424242424242");
-            subscriptions.Add((await CreateAsync(api, new CreateSubscriptionRequest { Customer = customer, Items = [new() { Price = "team-monthly-try" }] })).Id);
+            await CreateAsync(api, new CreateSubscriptionRequest { Customer = customer, Items = [new() { Price = "team-monthly-try" }] });
         });
         await host.RunWorkersUntilIdleAsync();
 
@@ -148,7 +147,7 @@ public sealed class LoadTests(TahsilServerFixture server, ITestOutputHelper outp
     private void Write(string line)
     {
         output.WriteLine(line);
-        File.AppendAllLines(Path.Combine(AppContext.BaseDirectory, "load-results.txt"), [line]);
+        File.AppendAllLines(Path.Join(AppContext.BaseDirectory, "load-results.txt"), [line]);
     }
 
     private WebApplicationFactory<Program> Host(string database) =>

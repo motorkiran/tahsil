@@ -38,7 +38,8 @@ internal static partial class CheckoutBrowser
         var page = await ParseAsync(get);
         var fields = form.Select(pair => new KeyValuePair<string, string>(pair.Key.Split('#')[0], pair.Value)).ToList();
         fields.Add(new("__RequestVerificationToken", page.QuerySelector("input[name=__RequestVerificationToken]")!.GetAttribute("value")!));
-        return await browser.PostAsync(url, new FormUrlEncodedContent(fields), CancellationToken);
+        using var content = new FormUrlEncodedContent(fields);
+        return await browser.PostAsync(url, content, CancellationToken);
     }
 
     /// <summary>Posts one of the page's other forms, such as the promotion code's, with the page's anti-forgery token.</summary>
@@ -48,7 +49,8 @@ internal static partial class CheckoutBrowser
         var page = await ParseAsync(get);
         var form = fields.Select(field => new KeyValuePair<string, string>(field.Name, field.Value)).ToList();
         form.Add(new("__RequestVerificationToken", page.QuerySelector("input[name=__RequestVerificationToken]")!.GetAttribute("value")!));
-        return await browser.PostAsync(new Uri($"{url}{(url.Query.Length > 0 ? '&' : '?')}handler={handler}"), new FormUrlEncodedContent(form), CancellationToken);
+        using var content = new FormUrlEncodedContent(form);
+        return await browser.PostAsync(new Uri($"{url}{(url.Query.Length > 0 ? '&' : '?')}handler={handler}"), content, CancellationToken);
     }
 
     /// <summary>The simulator's page token of the embed the submitted form shows.</summary>

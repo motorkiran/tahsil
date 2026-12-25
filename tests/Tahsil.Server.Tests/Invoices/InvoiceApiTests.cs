@@ -67,7 +67,7 @@ public sealed partial class InvoiceApiTests(TahsilServerFixture server)
         (await finalizedAgain.ProblemCodeAsync()).ShouldBe("invoice.invalid_state");
         var stored = await host.QueryAsync<byte[]>($"SELECT customer_tax_id AS \"Value\" FROM tahsil.invoices WHERE id = {draft.Id}");
         Encoding.UTF8.GetString(stored.Single()).ShouldNotContain("10000000146");
-        (await host.QueryAsync<string>($"SELECT action AS \"Value\" FROM tahsil.audit_events WHERE subject_id = {draft.Id.ToString()} ORDER BY id"))
+        (await host.QueryAsync<string>($"SELECT action AS \"Value\" FROM tahsil.audit_events WHERE subject_id = {draft.Id}::text ORDER BY id"))
             .ShouldBe(["invoice.drafted", "invoice.updated", "invoice.updated", "invoice.finalized"]);
     }
 
@@ -390,8 +390,11 @@ public sealed partial class InvoiceApiTests(TahsilServerFixture server)
     private static async Task<InvoiceResponse> CreateAsync(HttpClient client, CreateInvoiceRequest request) =>
         await ReadCreatedAsync<InvoiceResponse>(await client.PostJsonAsync("/api/v1/invoices", request));
 
-    private static Task<HttpResponseMessage> PatchAsync(HttpClient client, Guid invoice, object body) =>
-        client.SendAsync(new HttpRequestMessage(HttpMethod.Patch, new Uri($"/api/v1/invoices/{invoice}", UriKind.Relative)) { Content = JsonContent.Create(body, options: ApiClients.Json) }, CancellationToken);
+    private static async Task<HttpResponseMessage> PatchAsync(HttpClient client, Guid invoice, object body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Patch, new Uri($"/api/v1/invoices/{invoice}", UriKind.Relative)) { Content = JsonContent.Create(body, options: ApiClients.Json) };
+        return await client.SendAsync(request, CancellationToken);
+    }
 
     private static async Task<T> ReadCreatedAsync<T>(HttpResponseMessage response)
     {

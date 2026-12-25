@@ -105,10 +105,8 @@ public sealed partial class HostedInvoicePageTests(TahsilServerFixture server)
         using var browser = Open(host);
         using var get = await browser.GetAsync(invoice.HostedInvoiceUrl, CancellationToken);
         var form = await ParseAsync(get);
-        using var started = await browser.PostAsync(
-            new Uri($"{invoice.HostedInvoiceUrl}?handler=Pay"),
-            new FormUrlEncodedContent([new("__RequestVerificationToken", form.QuerySelector("input[name=__RequestVerificationToken]")!.GetAttribute("value")!)]),
-            CancellationToken);
+        using var pay = new FormUrlEncodedContent([new("__RequestVerificationToken", form.QuerySelector("input[name=__RequestVerificationToken]")!.GetAttribute("value")!)]);
+        using var started = await browser.PostAsync(new Uri($"{invoice.HostedInvoiceUrl}?handler=Pay"), pay, CancellationToken);
         var token = SimulatorToken().Match((await ParseAsync(started)).QuerySelector("#payment iframe")!.GetAttribute("src")!).Groups["token"].Value;
         var redirect = (await host.Services.GetRequiredService<SimulatorBank>().SubmitCardAsync(token, new CardEntryForm("4242424242424242", "12/30", "123", SaveCard: false), CancellationToken))
             .ShouldBeOfType<CardPageResult.Redirect>();
@@ -175,7 +173,7 @@ public sealed partial class HostedInvoicePageTests(TahsilServerFixture server)
 
         var page = await ParseAsync(await Open(host).GetAsync(invoice.HostedInvoiceUrl, CancellationToken));
         var html = Normalize(page.QuerySelector("#invoice")!.OuterHtml + (page.QuerySelector("#pay-section")?.OuterHtml ?? string.Empty));
-        var path = Path.Combine(ProjectDirectory, "Invoices", "Snapshots", $"{status}.html");
+        var path = Path.Join(ProjectDirectory, "Invoices", "Snapshots", $"{status}.html");
 
         if (Environment.GetEnvironmentVariable(UpdateSnapshotVariable) is not null)
         {

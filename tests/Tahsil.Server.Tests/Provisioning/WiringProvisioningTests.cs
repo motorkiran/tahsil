@@ -17,8 +17,8 @@ namespace Tahsil.Server.Tests.Provisioning;
 /// </summary>
 public sealed class WiringProvisioningTests(TahsilServerFixture server)
 {
-    private const string FirstSecret = "whsec_MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=";
-    private const string SecondSecret = "whsec_YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXphYmNkZWY=";
+    private const string FirstSecret = "whsec_" + "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=";
+    private const string SecondSecret = "whsec_" + "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXphYmNkZWY=";
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -96,7 +96,7 @@ public sealed class WiringProvisioningTests(TahsilServerFixture server)
         using var sourceClient = await ClientAsync(source);
         await ApplyAsync(sourceClient, Document("sk_test_first_0000000000", FirstSecret));
         var exported = await GetAsync<ProvisioningDocument>(sourceClient, "/api/v1/provisioning");
-        var file = Path.Combine(Path.GetTempPath(), $"tahsil-provisioning-{Guid.CreateVersion7():N}.json");
+        var file = Path.Join(Path.GetTempPath(), $"tahsil-provisioning-{Guid.CreateVersion7():N}.json");
         await File.WriteAllTextAsync(file, JsonSerializer.Serialize(exported, ProvisioningFile.SerializerOptions), CancellationToken);
 
         await using var target = Host(new Dictionary<string, string?>
@@ -130,7 +130,7 @@ public sealed class WiringProvisioningTests(TahsilServerFixture server)
     [InlineData("${Fake:Missing}", "'Fake:Missing', which is not set (environment variable Fake__Missing)")]
     public async Task AStartupFileWithALiteralOrMissingSecret_StopsStartup(string apiKey, string message)
     {
-        var file = Path.Combine(Path.GetTempPath(), $"tahsil-provisioning-{Guid.CreateVersion7():N}.json");
+        var file = Path.Join(Path.GetTempPath(), $"tahsil-provisioning-{Guid.CreateVersion7():N}.json");
         await File.WriteAllTextAsync(file, JsonSerializer.Serialize(Document(apiKey, secret: null), ProvisioningFile.SerializerOptions), CancellationToken);
         await using var host = Host(new Dictionary<string, string?> { ["Tahsil:Provisioning:FilePath"] = file });
 

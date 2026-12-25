@@ -34,7 +34,7 @@ public sealed class Sales(ITahsilDbContext context, SubscriptionLines lines, IOp
         var (price, product, itemQuantity) = item;
         var quantity = itemQuantity ?? 1;
         var amount = PriceAmounts.For(price, quantity);
-        var interval = price.Interval is { } unit ? new SaleInterval(unit.Map<SaleIntervalUnit>(), (int)price.IntervalCount!.Value) : null;
+        var interval = price.Interval is { } unit ? new SaleInterval(unit.Map<SaleIntervalUnit>(), price.IntervalCount!.Value) : null;
         return new SaleLine
         {
             PriceId = price.Id,

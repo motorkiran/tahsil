@@ -11,6 +11,7 @@ public interface ISecretEncryption
 
     byte[] Encrypt(string secret, string purpose, Guid? owner = null);
 
+    /// <summary>Reads back a secret that was encrypted for the same purpose and owner.</summary>
     /// <exception cref="System.Security.Cryptography.CryptographicException">The secret cannot be decrypted for this purpose and owner.</exception>
     byte[] Decrypt(ReadOnlySpan<byte> encryptedSecret, string purpose, Guid? owner = null);
 

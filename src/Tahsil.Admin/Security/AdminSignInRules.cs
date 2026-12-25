@@ -26,6 +26,7 @@ public static class AdminSignInRules
 {
     public const string MultiFactorMethod = "mfa";
 
+    /// <summary>The most privileged role that the claims map to, or why the person may not enter.</summary>
     /// <param name="roleValues">The values of the role claim, from the configured source.</param>
     /// <param name="methods">The <c>amr</c> values of the ID token.</param>
     /// <param name="options">The mappings and the MFA rule.</param>

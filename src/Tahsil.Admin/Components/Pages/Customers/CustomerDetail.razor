@@ -17,7 +17,7 @@
         <MudSpacer />
         @if (Session.Has(TahsilPermissions.CustomersWrite) && customer.AnonymizedAt is null)
         {
-            @if (Session.Has(TahsilPermissions.CheckoutWrite) && customer.AnonymizedAt is null)
+            @if (Session.Has(TahsilPermissions.CheckoutWrite))
             {
                 <MudButton Variant="Variant.Outlined" OnClick="CreatePortalLinkAsync" id="portal-link">Portal link</MudButton>
             }

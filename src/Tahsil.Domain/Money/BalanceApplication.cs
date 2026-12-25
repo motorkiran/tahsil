@@ -31,6 +31,7 @@ public sealed record BalanceOutcome(long AppliedBalance, long AmountDue, long Ba
 /// </summary>
 public static class BalanceApplication
 {
+    /// <summary>Applies the balance to an invoice's total.</summary>
     /// <param name="balance">The customer's balance in the invoice's currency before finalization.</param>
     /// <param name="total">The invoice's total.</param>
     /// <param name="minimumCharge">The least amount the collecting connection charges, when the invoice is collected automatically.</param>

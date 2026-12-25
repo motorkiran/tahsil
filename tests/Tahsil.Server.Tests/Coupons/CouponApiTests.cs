@@ -50,8 +50,8 @@ public sealed class CouponApiTests(TahsilServerFixture server)
         using var client = await ClientAsync(host);
         await CreatedAsync<CouponResponse>(client, "/api/v1/coupons", new CreateCouponRequest { Key = "taken", Name = "Taken", AmountOff = 10_000, Currency = "TRY", Duration = CouponDuration.Forever });
 
-        using var response = await client.PostAsync(
-            new Uri("/api/v1/coupons", UriKind.Relative), new StringContent(body, System.Text.Encoding.UTF8, "application/json"), CancellationToken);
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        using var response = await client.PostAsync(new Uri("/api/v1/coupons", UriKind.Relative), content, CancellationToken);
 
         response.StatusCode.ShouldBe(status, await response.Content.ReadAsStringAsync(CancellationToken));
         (await response.ProblemCodeAsync()).ShouldBe(code);

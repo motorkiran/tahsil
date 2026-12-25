@@ -98,12 +98,16 @@ public sealed class KimlikWebhookTests : IDisposable
         using var tampered = await api.SendAsync(KimlikStub.Webhook("user.deleted", "user", user, "user", null, now, tamperedBody: "{\"type\":\"organization.deleted\"}"), CancellationToken);
         using var unknown = await api.SendAsync(KimlikStub.Webhook("user.mfa_enabled", "user", user, "user", null, now), CancellationToken);
         using var recent = await api.SendAsync(KimlikStub.Webhook("user.deleted", "user", user, "user", null, now.AddMinutes(-4)), CancellationToken);
+        using var endless = KimlikStub.Webhook("user.deleted", "user", user, "user", null, now, tamperedBody: new string(' ', (64 * 1024) + 1));
+        endless.Headers.TransferEncodingChunked = true;
+        using var tooLarge = await api.SendAsync(endless, CancellationToken);
         await using var disabledHost = IsolatedHosts.Create(_server, _server.NewDatabase("kimlik_webhooks_off"), _time);
         using var disabled = disabledHost.CreateClient();
         using var off = await disabled.SendAsync(KimlikStub.Webhook("user.deleted", "user", user, "user", null, now), CancellationToken);
 
         (otherSecret.StatusCode, stale.StatusCode, tampered.StatusCode).ShouldBe((HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized));
         (unknown.StatusCode, recent.StatusCode).ShouldBe((HttpStatusCode.NoContent, HttpStatusCode.NoContent));
+        tooLarge.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge, "a sender that does not say the length is cut off at the limit");
         (await host.QueryAsync<long>($"SELECT count(*) AS \"Value\" FROM tahsil.outbox_messages WHERE type = 'kimlik.event_received'")).ShouldBe([1L], "unknown types are acknowledged and ignored");
         off.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }

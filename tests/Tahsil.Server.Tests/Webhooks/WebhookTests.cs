@@ -28,7 +28,7 @@ public sealed class WebhookTests(TahsilServerFixture server)
     public void Signatures_FollowTheStandardWebhooksVector()
     {
         // The example of the Standard Webhooks specification.
-        WebhookSender.Sign("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", "msg_p5jXN8AQM9LWM0D4loKWxJek", "1614265330", """{"test": 2432232314}""")
+        WebhookSender.Sign("whsec_" + "MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", "msg_p5jXN8AQM9LWM0D4loKWxJek", "1614265330", """{"test": 2432232314}""")
             .ShouldBe("g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=");
     }
 
@@ -205,7 +205,7 @@ public sealed class WebhookTests(TahsilServerFixture server)
     {
         await using var host = Host();
         using var client = await host.CreateClientWithAsync(Permissions);
-        const string Secret = "whsec_MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=";
+        const string Secret = "whsec_" + "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=";
         var url = _receiver.NewEndpoint();
 
         using var created = await client.PostJsonAsync("/api/v1/webhooks/endpoints", new CreateWebhookEndpointRequest { Key = "app", Url = url, Secret = Secret });

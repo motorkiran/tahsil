@@ -132,7 +132,7 @@ public sealed class ApiKeyTests(TahsilServerFixture server)
         afterwards.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         var events = await host.QueryAsync<string>($"""
             SELECT action || ' ' || actor_type || ' ' || actor_id AS "Value" FROM tahsil.audit_events
-            WHERE subject_id = {created.ApiKey.Id.ToString()} ORDER BY occurred_at, id
+            WHERE subject_id = {created.ApiKey.Id}::text ORDER BY occurred_at, id
             """);
         events.ShouldBe([$"api_key.created api_key {admin.ApiKey.Id}", $"api_key.revoked api_key {admin.ApiKey.Id}"]);
         created.ApiKey.CreatedBy.ShouldBe(new ActorResponse(ActorKind.ApiKey, admin.ApiKey.Id.ToString()));

@@ -103,14 +103,14 @@ internal static class HostedPages
     /// <summary>Remembers the language a person picks in the page footer.</summary>
     public static IEndpointRouteBuilder MapCultureSwitch(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/culture/{culture}", (string culture, string? returnUrl, HttpContext context) =>
+        endpoints.MapGet("/culture/{culture}", (string culture, string? returnUrl, HttpContext context, IOptions<ServerOptions> server) =>
         {
             if (Array.Exists(SupportedCultures, supported => supported.Name == culture))
             {
                 context.Response.Cookies.Append(
                     CookieRequestCultureProvider.DefaultCookieName,
                     CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(culture)),
-                    new CookieOptions { HttpOnly = true, IsEssential = true, SameSite = SameSiteMode.Lax, MaxAge = TimeSpan.FromDays(365) });
+                    new CookieOptions { HttpOnly = true, Secure = server.Value.RequireHttps, IsEssential = true, SameSite = SameSiteMode.Lax, MaxAge = TimeSpan.FromDays(365) });
             }
 
             return Results.LocalRedirect(LocalUrls.IsLocal(returnUrl) ? returnUrl! : "/");

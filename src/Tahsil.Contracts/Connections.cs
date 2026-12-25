@@ -70,6 +70,7 @@ public sealed record ConnectionTestResponse(ConnectionTestStatus Status, string?
 /// <param name="Amount">Minor units, 1 to 10,000; the provider's minimum for the currency when that is higher.</param>
 public sealed record VerificationCharge(bool Enabled, long Amount = 100);
 
+/// <summary>A connection to a payment provider. Its credentials are never returned.</summary>
 /// <param name="Id">The ID.</param>
 /// <param name="Key">The key the merchant gave it.</param>
 /// <param name="Provider">The provider's key.</param>

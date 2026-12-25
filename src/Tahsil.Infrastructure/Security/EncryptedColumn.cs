@@ -12,6 +12,7 @@ internal sealed partial class EncryptedColumn : IEncryptedStore
     private readonly string _selectSql;
     private readonly string _updateSql;
 
+    /// <summary>Describes one encrypted column of a table.</summary>
     /// <param name="table">The table, without the schema.</param>
     /// <param name="column">The encrypted column.</param>
     /// <param name="purpose">The purpose the values were encrypted for.</param>

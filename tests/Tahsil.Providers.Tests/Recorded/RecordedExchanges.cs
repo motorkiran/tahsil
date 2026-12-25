@@ -41,7 +41,7 @@ public sealed record RecordedExchanges(string Source, IReadOnlyList<RecordedExch
 
     /// <summary>Loads <c>Exchanges/{path}</c> from the test output.</summary>
     public static RecordedExchanges Load(string path) =>
-        Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Exchanges", path)));
+        Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Exchanges", path)));
 
     public static RecordedExchanges Parse(string json)
     {

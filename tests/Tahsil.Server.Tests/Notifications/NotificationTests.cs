@@ -160,7 +160,7 @@ public sealed class NotificationTests(TahsilServerFixture server)
         var directory = Directory.CreateTempSubdirectory("tahsil-templates").FullName;
         try
         {
-            await File.WriteAllTextAsync(Path.Combine(directory, "receipt.tr.liquid"), """
+            await File.WriteAllTextAsync(Path.Join(directory, "receipt.tr.liquid"), """
                 {%- capture subject -%}Makbuz {{ invoice.number }}{%- endcapture -%}
                 {%- capture html -%}<p>Teşekkürler</p>{%- endcapture -%}
                 {%- capture text -%}Teşekkürler{%- endcapture -%}
@@ -176,7 +176,7 @@ public sealed class NotificationTests(TahsilServerFixture server)
                 Drain().ShouldHaveSingleItem().ShouldStartWith("Makbuz INV-");
             }
 
-            await File.WriteAllTextAsync(Path.Combine(directory, "receipt.en.liquid"), "{% if %}", CancellationToken);
+            await File.WriteAllTextAsync(Path.Join(directory, "receipt.en.liquid"), "{% if %}", CancellationToken);
             await using var broken = Host(new Dictionary<string, string?> { ["Tahsil:Notifications:TemplatesPath"] = directory });
 
             Should.Throw<InvalidOperationException>(() => broken.CreateClient()).Message.ShouldContain("receipt.en.liquid");

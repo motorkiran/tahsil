@@ -12,7 +12,7 @@ public sealed class MigrateCommandTests(TahsilServerFixture server)
     public async Task Migrate_AppliesMigrations_AndExits()
     {
         var database = server.NewDatabase("migrate");
-        var start = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "Tahsil.Server.dll"), "migrate"])
+        var start = new ProcessStartInfo("dotnet", [Path.Join(AppContext.BaseDirectory, "Tahsil.Server.dll"), "migrate"])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

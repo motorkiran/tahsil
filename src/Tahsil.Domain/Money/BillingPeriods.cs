@@ -28,7 +28,7 @@ public static class BillingPeriods
         var shifted = interval switch
         {
             PriceInterval.Day => local.AddDays(units),
-            PriceInterval.Week => local.AddDays(checked(units * 7)),
+            PriceInterval.Week => local.AddDays(units * 7d),
             PriceInterval.Month => local.AddMonths(units),
             PriceInterval.Year => local.AddMonths(checked(units * 12)),
             _ => throw new ArgumentOutOfRangeException(nameof(interval)),

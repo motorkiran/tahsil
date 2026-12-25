@@ -103,6 +103,7 @@ public sealed class LegalDocumentModels(IOptions<MerchantOptions> merchant, IOpt
 /// </summary>
 public sealed class LegalDocumentVersions(ITahsilDbContext context, IOptions<CheckoutOptions> options, ILegalDocumentRenderer renderer, BillingClock clock)
 {
+    /// <summary>Registers the version of every configured template, and checks the ones that are already known.</summary>
     /// <exception cref="InvalidOperationException">A template changed without a new version.</exception>
     public async Task RegisterAsync(CancellationToken cancellationToken)
     {

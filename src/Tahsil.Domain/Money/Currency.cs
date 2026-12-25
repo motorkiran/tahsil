@@ -19,6 +19,7 @@ public sealed record Currency(string Code, int Exponent)
         return code is { Length: 3 } && All.TryGetValue(code, out currency);
     }
 
+    /// <summary>The currency of an ISO 4217 code that is known to be supported.</summary>
     /// <exception cref="ArgumentException">The code is not a supported currency.</exception>
     public static Currency Get(string code) =>
         TryGet(code, out var currency) ? currency : throw new ArgumentException($"'{code}' is not a supported currency.", nameof(code));

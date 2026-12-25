@@ -52,7 +52,7 @@
                     <tr><th>Your earnings</th><td id="provider-earnings">@(sale.Earnings is { } earnings ? AdminFormat.Money(earnings, payment.Currency) : "–")</td></tr>
                     <tr><th>Card</th><td>@(sale.Card ?? "–")</td></tr>
                 }
-                <tr><th>3-D Secure</th><td>@(payment.ThreeDSecure switch { true => "Yes", false => "No", null => "–" })</td></tr>
+                <tr><th>3-D Secure</th><td>@(payment.ThreeDSecure is { } secured ? secured ? "Yes" : "No" : "–")</td></tr>
                 @if (payment.FailureCode is not null)
                 {
                     <tr><th>Failure</th><td><code>@payment.FailureCode</code> (@payment.FailureCategory) @payment.FailureMessage</td></tr>

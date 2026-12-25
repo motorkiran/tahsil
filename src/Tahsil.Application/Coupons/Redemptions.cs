@@ -41,7 +41,7 @@ public sealed class Redemptions(ITahsilDbContext context, IBillingLocks locks, I
         }
 
         var found = await FindCouponAsync(coupon!, cancellationToken);
-        return found is null ? CouponErrors.NotFound : (found.Id, (Guid?)null);
+        return found is null ? CouponErrors.NotFound : (found.Id, null);
     }
 
     /// <summary>

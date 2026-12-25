@@ -54,7 +54,7 @@ public sealed class PortalChangeTests(TahsilServerFixture server)
         (invoice.Status, invoice.Total, invoice.BillingReason).ShouldBe((InvoiceStatus.Paid, 15_000L, BillingReason.SubscriptionUpdate));
         var consent = await QueryAsync(host, context => context.ConsentRecords.SingleAsync(record => record.Type == ConsentType.PlanChange, CancellationToken));
         (consent.TextShown, consent.SubscriptionId, consent.Context["dueNow"], consent.Context["plan"]).ShouldBe(("Pay ₺150.00 and upgrade", subscription.Id, "15000", "Team (Plus Aylık)"));
-        (await host.QueryAsync<string>($"SELECT actor_type AS \"Value\" FROM tahsil.audit_events WHERE action = 'subscription.updated' AND subject_id = {subscription.Id.ToString()}"))
+        (await host.QueryAsync<string>($"SELECT actor_type AS \"Value\" FROM tahsil.audit_events WHERE action = 'subscription.updated' AND subject_id = {subscription.Id}::text"))
             .ShouldContain("customer");
     }
 

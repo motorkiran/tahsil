@@ -84,7 +84,7 @@ public sealed class OpenApiTests
         response.Content.Headers.ContentType?.MediaType.ShouldBe("text/html");
     }
 
-    private static string SnapshotPath() => Path.Combine(
+    private static string SnapshotPath() => Path.Join(
         typeof(OpenApiTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(metadata => metadata.Key == "ProjectDirectory").Value!,
         "Api",
         "openapi-v1.json");

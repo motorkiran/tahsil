@@ -157,8 +157,11 @@ public sealed class PaymentMethodTests(TahsilServerFixture server)
         return await response.ReadAsync<PaymentResponse>();
     }
 
-    private static Task<HttpResponseMessage> PatchAsync(HttpClient client, string path, object body) =>
-        client.SendAsync(new HttpRequestMessage(HttpMethod.Patch, new Uri(path, UriKind.Relative)) { Content = JsonContent.Create(body, options: ApiClients.Json) }, CancellationToken);
+    private static async Task<HttpResponseMessage> PatchAsync(HttpClient client, string path, object body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Patch, new Uri(path, UriKind.Relative)) { Content = JsonContent.Create(body, options: ApiClients.Json) };
+        return await client.SendAsync(request, CancellationToken);
+    }
 
     private static async Task<T> GetAsync<T>(HttpClient client, string path)
     {

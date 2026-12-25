@@ -321,6 +321,7 @@ public sealed class DeleteCustomerHandler(
     CustomerMapper mapper,
     BillingClock clock)
 {
+    /// <summary>Deletes a customer without financial history, and anonymizes one that has it.</summary>
     /// <returns>The anonymized customer, or <see langword="null"/> when the customer was deleted.</returns>
     public async Task<Result<CustomerResponse?>> HandleAsync(Guid id, bool voidOpenInvoices, CancellationToken cancellationToken)
     {
@@ -478,6 +479,7 @@ public sealed class ExportCustomerHandler(
 /// <summary>A customer's consent records (CUS §6), the evidence of what they were shown and accepted, newest first.</summary>
 public sealed class ListConsentsHandler(ITahsilDbContext context, IAuthorizer authorizer)
 {
+    /// <summary>A page of the customer's consent records.</summary>
     /// <param name="customerId">The customer.</param>
     /// <param name="includeDocuments">Whether each record carries the rendered document the customer saw.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
