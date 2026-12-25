@@ -2,12 +2,12 @@
 
 Tahsil ("collection", as in collecting a payment, in Turkish) is an open-source, self-hosted billing and subscription server. It sits between an application and its payment provider and runs the billing: hosted checkout with 3D Secure, saved cards, subscriptions with trials and proration, automatic renewals, payment retries and dunning emails, invoices, coupons, usage-based billing, refunds, a customer portal, signed webhooks, an admin panel and a .NET SDK.
 
-It works with iyzico, Stripe, PayTR and Craftgate (and through Craftgate with bank POSes such as Kuveyt Türk), using the merchant's own credentials, and integrates with [Kimlik](https://github.com/motorkiran/kimlik) to turn subscriptions into plans and entitlements.
+It works with iyzico, Stripe, PayTR and Craftgate (and through Craftgate with bank POSes such as Kuveyt Türk), and in preview with Paddle, which sells abroad as the merchant of record, using the merchant's own credentials, and integrates with [Kimlik](https://github.com/motorkiran/kimlik) to turn subscriptions into plans and entitlements.
 
-> **Status:** first release, 0.1.0. Try it in Test mode with the built-in payment simulator before relying on it. The
+> **Status:** early releases. Try it in Test mode with the built-in payment simulator before relying on it. The
 > provider adapters follow each provider's documentation and are tested against recorded exchanges; they have not yet
-> been run against iyzico's or Stripe's sandboxes or against live PayTR and Craftgate stores. Until 1.0, minor
-> versions may break compatibility.
+> been run against iyzico's, Stripe's or Paddle's sandboxes or against live PayTR and Craftgate stores. Until 1.0,
+> minor versions may break compatibility.
 
 Start with the [getting started guide](docs/guides/getting-started.md); the [guides](docs/guides/README.md) cover the
 concepts, the payment providers and running Tahsil in production. The container image is

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Tahsil.Application.Common;
 using Tahsil.Application.Connections;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Domain.Auditing;
 using Tahsil.Domain.Common;
 using Tahsil.Domain.Payments;
@@ -36,6 +37,9 @@ public static class RefundErrors
     public static readonly Error NotAllowedYet = Error.Conflict(
         "refund.not_allowed_yet", "The provider refunds part of a payment only from the day after it; refund all of it, or try again tomorrow.");
     public static readonly Error LimitExceeded = Error.Forbidden("refund.limit_exceeded", "The refund is above what this key or administrator may refund today.");
+    public static readonly Error InProgress = Error.Conflict(
+        "refund.in_progress", "The provider is still deciding on another refund of the payment; try again once it has.");
+    public static readonly Error ReasonNotAllowed = Error.Validation("refund.reason_not_allowed", "Only Tahsil itself gives this reason.", "reason");
 }
 
 /// <summary>
@@ -101,6 +105,16 @@ public sealed class Refunds(
             return PaymentErrors.NotFound;
         }
 
+        var connection = payment.ConnectionId is { } connectionId
+            ? await context.ProviderConnections.AsNoTracking().SingleAsync(row => row.Id == connectionId, cancellationToken)
+            : null;
+        if (connection is not null && registry.IsMerchantOfRecord(connection)
+            && await context.Refunds.AnyAsync(row => row.PaymentId == paymentId && row.Status == RefundStatus.Processing, cancellationToken))
+        {
+            // PAY-31: a merchant of record decides on one refund at a time.
+            return RefundErrors.InProgress;
+        }
+
         var refunded = await context.Refunds.Where(row => row.PaymentId == paymentId && row.Status != RefundStatus.Failed).SumAsync(row => row.Amount, cancellationToken);
         var left = payment.Amount - refunded;
         var outOfBand = payment.Initiator == PaymentInitiator.Operator && payment.ConnectionId is null;
@@ -115,9 +129,6 @@ public sealed class Refunds(
             return RefundErrors.AmountTooLarge;
         }
 
-        var connection = payment.ConnectionId is { } connectionId
-            ? await context.ProviderConnections.AsNoTracking().SingleAsync(row => row.Id == connectionId, cancellationToken)
-            : null;
         var now = clock.GetUtcNow();
         if (connection is not null && registry.Find(connection.Provider)?.CapabilitiesFor(connection.Settings) is { } capabilities && value < payment.Amount)
         {
@@ -226,7 +237,7 @@ public sealed class RefundOutcomes(ITahsilDbContext context, IBillingLocks locks
         return refund;
     }
 
-    private static Dictionary<string, object?> Details(Refund refund, Payment payment) => new()
+    internal static Dictionary<string, object?> Details(Refund refund, Payment payment) => new()
     {
         ["paymentId"] = payment.Id,
         ["invoiceId"] = payment.InvoiceId,

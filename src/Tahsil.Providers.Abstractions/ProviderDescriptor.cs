@@ -24,6 +24,9 @@ public sealed record ProviderDescriptor
 
     public required CustomerDataRequirements CustomerData { get; init; }
 
+    /// <summary>For a merchant of record: who sells to the customer, which hosted pages say (CHK-35).</summary>
+    public SellerInfo? Seller { get; init; }
+
     /// <summary>The sources the hosted page needs for the provider's fields, per environment.</summary>
     public required IReadOnlyDictionary<ProviderEnvironment, ContentSecuritySources> ContentSecurity { get; init; }
 
@@ -69,6 +72,9 @@ public sealed record FieldDefinition
     /// <summary>A regular expression a text value must match.</summary>
     public string? Pattern { get; init; }
 }
+
+/// <summary>A credential or setting that is wrong, and why, for the operator.</summary>
+public sealed record FieldProblem(string Key, string Message);
 
 public enum CardEntry
 {
@@ -166,6 +172,12 @@ public sealed record ProviderCapabilities
     public int? ConcurrentChargesPerCard { get; init; }
 
     public bool RequiresStaticIp { get; init; }
+
+    /// <summary>
+    /// The provider sells to the customer in its own name: it decides the tax, issues the invoice, renews the
+    /// subscription and collects for it (ADP-19). The adapter then implements <see cref="IMerchantOfRecord"/>.
+    /// </summary>
+    public bool MerchantOfRecord { get; init; }
 }
 
 public enum CustomerField
@@ -205,6 +217,8 @@ public sealed record ContentSecuritySources
     public IReadOnlyList<string> Images { get; init; } = [];
 
     public IReadOnlyList<string> FormActions { get; init; } = [];
+
+    public IReadOnlyList<string> Styles { get; init; } = [];
 
     /// <summary>Origins whose frames load Tahsil's return pages, such as a provider that sends the customer back inside its iframe.</summary>
     public IReadOnlyList<string> ReturnFrameAncestors { get; init; } = [];

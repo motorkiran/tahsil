@@ -22,6 +22,19 @@ public enum BillingReason
     Manual,
 }
 
+/// <summary>Who issued an invoice to the customer.</summary>
+public enum InvoiceIssuer
+{
+    /// <summary>The merchant, through Tahsil.</summary>
+    Tahsil,
+
+    /// <summary>
+    /// The merchant of record that sold it, such as Paddle. The invoice is Tahsil's record of the provider's
+    /// transaction; do not issue a legal invoice to the customer for it.
+    /// </summary>
+    Provider,
+}
+
 public enum CollectionMethod
 {
     /// <summary>Tahsil charges the customer's saved card.</summary>
@@ -191,10 +204,18 @@ public sealed record InvoiceResponse
 {
     public required Guid Id { get; init; }
 
-    /// <summary>Assigned at finalization, such as <c>INV-2026-000123</c>.</summary>
+    /// <summary>
+    /// Assigned at finalization, such as <c>INV-2026-000123</c>. For an invoice a merchant of record issued: its number
+    /// there, none until it has one.
+    /// </summary>
     public required string? Number { get; init; }
 
-    /// <summary>The page where the customer sees and pays the invoice (INV-24); none for drafts.</summary>
+    public required InvoiceIssuer IssuedBy { get; init; }
+
+    /// <summary>
+    /// The page where the customer sees and pays the invoice (INV-24); none for drafts. For an invoice a merchant of
+    /// record issued, it leads to the provider's document or payment page.
+    /// </summary>
     public required Uri? HostedInvoiceUrl { get; init; }
 
     public required Guid CustomerId { get; init; }

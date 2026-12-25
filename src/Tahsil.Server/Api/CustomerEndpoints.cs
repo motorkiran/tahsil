@@ -41,7 +41,7 @@ internal static class CustomerEndpoints
             .RequirePermission(TahsilPermissions.CustomersWrite);
 
         customers.MapDelete("{id:guid}", DeleteAsync).WithName("DeleteCustomer").WithSummary("Delete or anonymize a customer")
-            .WithDescription("Deletes a customer without billing history (204). A customer with history is anonymized instead, and returned (200).")
+            .WithDescription("Deletes a customer without billing history (204). A customer with history is anonymized instead, and returned (200): their subscriptions end now, without a refund or a final invoice, and their cards are removed.")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequirePermission(TahsilPermissions.CustomersWrite);
 
@@ -92,9 +92,12 @@ internal static class CustomerEndpoints
         (await handler.HandleAsync(new ListCustomersQuery(q, email, externalId, cursor, limit), cancellationToken)).ToOk();
 
     private static async Task<Results<NoContent, Ok<CustomerResponse>, ProblemHttpResult>> DeleteAsync(
-        Guid id, DeleteCustomerHandler handler, CancellationToken cancellationToken)
+        Guid id,
+        [Description("Whether the customer's open invoices are voided; they stay owed otherwise. Needs `tahsil.invoices:write`.")] bool? voidOpenInvoices,
+        DeleteCustomerHandler handler,
+        CancellationToken cancellationToken)
     {
-        var result = await handler.HandleAsync(id, cancellationToken);
+        var result = await handler.HandleAsync(id, voidOpenInvoices == true, cancellationToken);
         if (result.IsFailure)
         {
             return ApiResults.Problem(result.Error);

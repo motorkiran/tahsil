@@ -1,0 +1,31 @@
+@page "/portal/{token}/subscriptions/{id:guid}/card"
+@using Tahsil.Server.Ui
+@model Tahsil.Server.Pages.Portal.CardModel
+@{
+    ViewData["Title"] = L["Update card"];
+}
+
+<h1 id="page-title">@L["Update card"]</h1>
+<p class="lead">@Model.Subscription.Plan</p>
+
+@if (Model.Embed is { } embed)
+{
+    <section id="payment" aria-label="@L["Card details"]">
+        @Html.Raw(embed.Html.Replace("{nonce}", HttpContext.GetCspNonce(), StringComparison.Ordinal))
+        @foreach (var script in embed.Scripts)
+        {
+            <script src="@script" nonce="@HttpContext.GetCspNonce()"></script>
+        }
+    </section>
+}
+else
+{
+    <p class="alert alert-error" role="alert" id="portal-error">@L["The card cannot be updated right now. Please try again in a few minutes."]</p>
+}
+
+@if (Model.Subscription.Seller is { } seller)
+{
+    <partial name="_Seller" model="seller" />
+}
+
+<p><a href="/portal/@Model.Token?done=overview" id="overview">@L["Back to billing"]</a></p>

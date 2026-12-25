@@ -37,6 +37,7 @@ public sealed class ConnectionMapper(ConnectionSecrets secrets, ProviderRegistry
                 setting => ConnectionFields.ToJson(settingFields.FirstOrDefault(field => field.Key == setting.Key), setting.Value)),
             currencies,
             NotificationUrl(connection.Id),
+            descriptor?.Capabilities.MerchantOfRecord == true ? urls.Build($"pay/{connection.Id}") : null,
             connection.LastTestedAt is { } testedAt
                 ? new ConnectionTestResponse(connection.LastTestStatus!.Value.Map<Contracts.ConnectionTestStatus>(), connection.LastTestMessage, testedAt)
                 : null,
@@ -67,7 +68,8 @@ public sealed class ConnectionMapper(ConnectionSecrets secrets, ProviderRegistry
             Name(descriptor.Capabilities.Voids),
             Name(descriptor.Capabilities.FindByReference),
             Name(descriptor.Capabilities.Notifications),
-            descriptor.Capabilities.IdempotentCharges));
+            descriptor.Capabilities.IdempotentCharges,
+            descriptor.Capabilities.MerchantOfRecord));
 
     internal static ProviderEnvironment ToProvider(Model.ConnectionEnvironment environment) => environment.Map<ProviderEnvironment>();
 

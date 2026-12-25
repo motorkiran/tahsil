@@ -104,11 +104,14 @@ public sealed class ListBalanceTransactionsHandler(ITahsilDbContext context, IAu
     }
 }
 
-/// <summary>Customers with invoices, balance history or consent records are anonymized instead of deleted.</summary>
+/// <summary>Customers who bought, paid, saved a card, agreed to something or have a balance are anonymized instead of deleted (CUS-7).</summary>
 public sealed class BillingHistory(ITahsilDbContext context) : Customers.ICustomerHistory
 {
     public async Task<bool> HasHistoryAsync(Guid customerId, CancellationToken cancellationToken) =>
         await context.Invoices.AnyAsync(invoice => invoice.CustomerId == customerId, cancellationToken)
+        || await context.Subscriptions.AnyAsync(subscription => subscription.CustomerId == customerId, cancellationToken)
+        || await context.Payments.AnyAsync(payment => payment.CustomerId == customerId, cancellationToken)
+        || await context.PaymentMethods.AnyAsync(method => method.CustomerId == customerId, cancellationToken)
         || await context.BalanceTransactions.AnyAsync(row => row.CustomerId == customerId, cancellationToken)
         || await context.ConsentRecords.AnyAsync(row => row.CustomerId == customerId, cancellationToken);
 }

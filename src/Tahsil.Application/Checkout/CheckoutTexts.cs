@@ -19,7 +19,11 @@ public sealed class CheckoutPageOptions
     /// <summary>Failed attempts per customer per day (CHK-21).</summary>
     public int MaxFailedAttemptsPerCustomerPerDay { get; set; } = 10;
 
-    /// <summary>The pay button's text per locale and mode, such as <c>PayButtonText:tr:payment</c>; <c>{amount}</c> is the total.</summary>
+    /// <summary>
+    /// The pay button's text per locale and mode, such as <c>PayButtonText:tr:payment</c>; <c>{amount}</c> is the total. The
+    /// modes are <c>payment</c>, <c>subscription</c>, <c>setup</c>, <c>trial</c>, <c>trial_with_card</c>, and <c>continue</c>
+    /// before a merchant of record's own checkout.
+    /// </summary>
     public Dictionary<string, Dictionary<string, string>> PayButtonText { get; set; } = [];
 }
 
@@ -73,6 +77,9 @@ public static class CheckoutTexts
 
         return (mode, locale) switch
         {
+            // Another seller's checkout follows and takes the obligation (CHK-35).
+            ("continue", "tr") => "Ödemeye geç",
+            ("continue", _) => "Continue to payment",
             ("setup", "tr") => "Kartımı kaydet",
             ("setup", _) => "Save my card",
             ("subscription", "tr") => $"{amount} öde ve abone ol",

@@ -4,6 +4,7 @@ using Tahsil.Domain.Catalog;
 using Tahsil.Domain.Common;
 using Tahsil.Domain.Customers;
 using Tahsil.Domain.Invoices;
+using Tahsil.Domain.Payments;
 using Tahsil.Infrastructure.Persistence.Conventions;
 
 namespace Tahsil.Infrastructure.Persistence.Configurations;
@@ -38,21 +39,33 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(invoice => invoice.LegalInvoiceUrl).HasMaxLength(2000);
         builder.Property(invoice => invoice.Memo).HasMaxLength(Invoice.MemoMaxLength);
         builder.Property(invoice => invoice.Metadata).HasMetadataColumn();
+        builder.Property(invoice => invoice.IssuedBy).HasMaxLength(16).HasDefaultValue(InvoiceIssuer.Tahsil).HasSentinel(InvoiceIssuer.Tahsil);
+        builder.Property(invoice => invoice.ProviderTransactionId).HasMaxLength(200);
         builder.Ignore(invoice => invoice.LegalInvoice);
         builder.Ignore(invoice => invoice.IsDraft);
+        builder.Ignore(invoice => invoice.IsIssuedByProvider);
+        builder.Ignore(invoice => invoice.DisplayNumber);
+
+        // DOM-22: a provider's invoice records one transaction of one connection, and has no number of Tahsil's.
+        builder.ToTable(table => table.HasCheckConstraint(
+            "ck_invoices_issued_by",
+            "(issued_by = 'provider') = (connection_id IS NOT NULL AND provider_transaction_id IS NOT NULL) AND (issued_by = 'tahsil' OR number IS NULL)"));
 
         builder.HasMany(invoice => invoice.Lines).WithOne().HasForeignKey(line => line.InvoiceId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(invoice => invoice.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasOne<Customer>().WithMany().HasForeignKey(invoice => invoice.CustomerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Domain.Subscriptions.Subscription>().WithMany().HasForeignKey(invoice => invoice.SubscriptionId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ProviderConnection>().WithMany().HasForeignKey(invoice => invoice.ConnectionId).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(invoice => invoice.Number).IsUnique().HasFilter("number IS NOT NULL");
         builder.HasIndex(invoice => new { invoice.CustomerId, invoice.Id });
+        builder.HasIndex(invoice => new { invoice.ConnectionId, invoice.ProviderTransactionId }).IsUnique().HasFilter("issued_by = 'provider'");
+        builder.HasIndex(invoice => invoice.LegalInvoiceNumber).HasFilter("issued_by = 'provider'");
 
-        // A period is billed once (DOM-13).
+        // Tahsil bills a period once (DOM-13); a merchant of record bills as it sees fit.
         builder.HasIndex(invoice => new { invoice.SubscriptionId, invoice.BillingReason, invoice.PeriodStart })
             .IsUnique()
-            .HasFilter("billing_reason IN ('subscription_create', 'subscription_cycle')");
+            .HasFilter("billing_reason IN ('subscription_create', 'subscription_cycle') AND issued_by = 'tahsil'");
         builder.HasIndex(invoice => invoice.FinalizeAt).HasFilter("status = 'draft' AND auto_advance");
         builder.HasIndex(invoice => invoice.NextPaymentAttemptAt).HasFilter("status = 'open'");
         builder.HasIndex(invoice => invoice.DunningDeadlineAt).HasFilter("status = 'open' AND dunning_ended_at IS NULL");

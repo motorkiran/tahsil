@@ -1,0 +1,5 @@
+@* Who sells the order, instead of the merchant (CHK-35): said where the customer decides, with the seller's own terms. *@
+@model Tahsil.Providers.Abstractions.SellerInfo
+<p class="seller">@L["This order is sold by {0}, which processes the payment and issues your invoice.", Model.Name]
+    <a href="@Model.TermsUrl" target="_blank" rel="noopener">@L["{0} buyer terms", Model.Name]</a> ·
+    <a href="@Model.PrivacyUrl" target="_blank" rel="noopener">@L["{0} privacy notice", Model.Name]</a></p>

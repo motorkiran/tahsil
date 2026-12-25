@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using Microsoft.EntityFrameworkCore;
 using Tahsil.Application.Common;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Domain.Auditing;
 using Tahsil.Domain.Common;
 using Tahsil.Domain.Invoices;
@@ -79,6 +80,12 @@ public sealed class PaymentOutcomes(
         }
 
         var late = !payment.IsInFlight;
+        if (outcome.Transaction is { } sold && sold.Currency == payment.Currency)
+        {
+            // PAY-27: a merchant of record decides the tax, so what was written ahead was an estimate.
+            payment.SetChargedAmount(sold.Charged, now);
+        }
+
         payment.Succeed(outcome.ProviderPaymentId, outcome.ProviderData, ThreeDSecureOf(outcome), now);
         Count(payment);
         audit.Record(AuditActions.PaymentSucceeded, AuditSubject.Of(AuditSubjects.Payment, payment.Id), Details(payment, late), customerId: payment.CustomerId);
@@ -94,7 +101,18 @@ public sealed class PaymentOutcomes(
             }
         }
 
-        if (payment is { Purpose: Domain.Payments.PaymentPurpose.Setup, Amount: > 0 })
+        if (outcome.SaleChanged is { } difference)
+        {
+            // PAY-29: the customer paid for something else than what was offered; nothing is delivered for it.
+            await attention.RaiseAsync(AttentionKind.SaleChanged, AuditSubjects.Payment, payment.Id, payment.CustomerId, new Dictionary<string, string>
+            {
+                ["difference"] = difference,
+            }, now, cancellationToken);
+            outbox.Enqueue(new CancelAndRefund(payment.Id, outcome.Subscription?.Id, RefundReason.SaleChanged, now));
+            return;
+        }
+
+        if (payment is { Purpose: Domain.Payments.PaymentPurpose.Setup, Amount: > 0 } && outcome.Transaction is null)
         {
             // ADP-15: the verification charge did its work; it goes back to the customer once this commits.
             outbox.Enqueue(new RefundVerificationCharge(payment.Id));
@@ -113,7 +131,7 @@ public sealed class PaymentOutcomes(
 
         if (payment.CheckoutSessionId is not null)
         {
-            await checkout.CompleteAsync(payment, now, cancellationToken);
+            await checkout.CompleteAsync(payment, outcome, now, cancellationToken);
             return;
         }
 
@@ -184,7 +202,8 @@ public sealed class PaymentOutcomes(
             await dunning.PaymentFailedAsync(payment, invoice, now, cancellationToken);
             audit.Record(AuditActions.InvoicePaymentFailed, AuditSubject.Of(AuditSubjects.Invoice, invoice.Id), new Dictionary<string, object?>
             {
-                ["number"] = invoice.Number,
+                ["number"] = invoice.DisplayNumber,
+                ["issuedBy"] = InvoiceFinalizer.Wire(invoice.IssuedBy),
                 ["amountDue"] = invoice.AmountDue,
                 ["currency"] = invoice.Currency,
                 ["failureCode"] = payment.FailureCode,
@@ -223,7 +242,7 @@ public sealed class PaymentOutcomes(
         _ => null,
     };
 
-    private static Dictionary<string, object?> Details(Payment payment, bool late) => new()
+    internal static Dictionary<string, object?> Details(Payment payment, bool late) => new()
     {
         ["amount"] = payment.Amount,
         ["currency"] = payment.Currency,
@@ -236,7 +255,7 @@ public sealed class PaymentOutcomes(
         ["lateSuccess"] = late ? true : null,
     };
 
-    private static void Count(Payment payment) => Payments.Add(
+    internal static void Count(Payment payment) => Payments.Add(
         1,
         new KeyValuePair<string, object?>("connection", payment.ConnectionId),
         new KeyValuePair<string, object?>("initiator", payment.Initiator.ToString().ToLowerInvariant()),
@@ -264,5 +283,21 @@ public sealed class Attention(ITahsilDbContext context, IAuditLog audit, IOutbox
             ["kind"] = System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(kind.ToString()),
             ["attentionItemId"] = item.Id,
         }, customerId: customerId);
+    }
+
+    /// <summary>A refund Tahsil decided on was refused before it reached the provider, so an operator makes it by hand.</summary>
+    public Task RefundRefusedAsync(Guid paymentId, Guid customerId, long? amount, Guid? subscriptionId, string code, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var details = new Dictionary<string, string>
+        {
+            ["amount"] = amount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "all",
+            ["code"] = code,
+        };
+        if (subscriptionId is { } subscription)
+        {
+            details["subscriptionId"] = subscription.ToString();
+        }
+
+        return RaiseAsync(AttentionKind.RefundFailed, AuditSubjects.Payment, paymentId, customerId, details, now, cancellationToken);
     }
 }

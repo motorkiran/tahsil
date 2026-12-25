@@ -42,6 +42,12 @@ public enum CancellationReason
     KimlikSubscriberDeleted,
     IncompleteExpired,
     TrialWithoutPaymentMethod,
+
+    /// <summary>
+    /// Ended at a merchant of record without being asked by Tahsil (SUB-39): by the customer in the provider's emails
+    /// or portal, or by the merchant in its dashboard. The provider does not say which.
+    /// </summary>
+    CanceledAtProvider,
 }
 
 public enum CancellationFeedback
@@ -63,6 +69,62 @@ public sealed record SubscriptionItemSpec(Price Price, Product Product, int? Qua
 public sealed record ScheduledChange(IReadOnlyList<ScheduledChangeItem> Items, DateTimeOffset EffectiveAt);
 
 public sealed record ScheduledChangeItem(Guid PriceId, int? Quantity);
+
+/// <summary>
+/// A subscription as the merchant of record that runs it says it is (SUB-39): the whole picture, compared with
+/// Tahsil's record. Without a period, the one Tahsil knows stays.
+/// </summary>
+public sealed record ManagedState
+{
+    /// <summary><c>trialing</c>, <c>active</c>, <c>past_due</c> or <c>canceled</c> (DOM-21).</summary>
+    public required SubscriptionStatus Status { get; init; }
+
+    public BillingPeriod? Period { get; init; }
+
+    public DateTimeOffset? TrialStart { get; init; }
+
+    public DateTimeOffset? TrialEnd { get; init; }
+
+    /// <summary>When a planned cancellation takes effect.</summary>
+    public DateTimeOffset? CancelAt { get; init; }
+
+    public DateTimeOffset? EndedAt { get; init; }
+
+    /// <summary>The items, when every one of them is a price of Tahsil's; otherwise none, and Tahsil's stay.</summary>
+    public IReadOnlyList<SubscriptionItemSpec>? Items { get; init; }
+}
+
+/// <summary>Who asked the provider for the change a <see cref="ManagedState"/> shows, and why; none when nobody did in Tahsil.</summary>
+/// <param name="Scheduled">Items asked for from the next period on, which the provider already has (SUB-43).</param>
+/// <param name="Reason">Why it is canceled.</param>
+/// <param name="Feedback">What the customer said about it.</param>
+/// <param name="Comment">The customer's own words.</param>
+public sealed record ManagedRequest(
+    IReadOnlyList<SubscriptionItemSpec>? Scheduled = null, CancellationReason? Reason = null, CancellationFeedback? Feedback = null, string? Comment = null);
+
+/// <summary>What applying a <see cref="ManagedState"/> changed.</summary>
+public sealed record ManagedDifference
+{
+    public required SubscriptionStatus Previous { get; init; }
+
+    public bool StatusChanged { get; init; }
+
+    /// <summary>A later period began, after a renewal or a trial.</summary>
+    public bool Renewed { get; init; }
+
+    public bool ItemsChanged { get; init; }
+
+    public bool ScheduleChanged { get; init; }
+
+    public bool TrialChanged { get; init; }
+
+    public bool CancellationChanged { get; init; }
+
+    /// <summary>The period moved without a renewal, such as with another interval.</summary>
+    public bool PeriodChanged { get; init; }
+
+    public bool Any => StatusChanged || Renewed || ItemsChanged || ScheduleChanged || TrialChanged || CancellationChanged || PeriodChanged;
+}
 
 /// <summary>What a new subscription is created with; the trial end is resolved by <see cref="SubscriptionTrial"/>.</summary>
 public sealed record SubscriptionTerms
@@ -164,6 +226,14 @@ public sealed class Subscription : AggregateRoot
 
     public Guid? CheckoutSessionId { get; private init; }
 
+    /// <summary>
+    /// The merchant of record's connection that runs the subscription, for its whole life (SUB-37). Tahsil then follows
+    /// the provider: no worker of Tahsil's renews it, charges it or reminds of it (SUB-38).
+    /// </summary>
+    public Guid? ManagedByConnectionId { get; private init; }
+
+    public bool IsManaged => ManagedByConnectionId is not null;
+
     /// <summary>The trial end the customer was reminded of (SUB-16); a moved trial end is reminded of again.</summary>
     public DateTimeOffset? TrialRemindedFor { get; private set; }
 
@@ -248,6 +318,197 @@ public sealed class Subscription : AggregateRoot
         subscription.Touch(now);
         return subscription;
     }
+
+    /// <summary>A subscription a checkout started at a merchant of record, as the provider says it is (SUB-37, CHK-36).</summary>
+    public static Subscription CreateManaged(
+        Guid customerId, IReadOnlyList<SubscriptionItemSpec> items, Guid connectionId, ManagedState state, Guid? checkoutSessionId,
+        IReadOnlyDictionary<string, string> metadata, TimeZoneInfo zone, DateTimeOffset now)
+    {
+        var price = items[0].Price;
+        var interval = price.Interval ?? throw new ArgumentException("A subscription sells recurring prices.", nameof(items));
+        var count = (int)price.IntervalCount!.Value;
+        var period = state.Period ?? new BillingPeriod(now, state.TrialEnd ?? BillingPeriods.Start(now, interval, count, 1, zone));
+        var id = Guid.CreateVersion7(now);
+        var subscription = new Subscription
+        {
+            Id = id,
+            CustomerId = customerId,
+            ManagedByConnectionId = connectionId,
+            Status = SubscriptionStatus.Active,
+            Currency = price.Currency,
+            Interval = interval,
+            IntervalCount = count,
+            CollectionMethod = CollectionMethod.ChargeAutomatically,
+            BillingCycleAnchor = state.TrialEnd ?? period.Start,
+            CurrentPeriodStart = period.Start,
+            CurrentPeriodEnd = period.End,
+            TrialStart = state.TrialEnd is null ? null : state.TrialStart ?? period.Start,
+            TrialEnd = state.TrialEnd,
+            CheckoutSessionId = checkoutSessionId,
+            Metadata = metadata,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        subscription._items.AddRange(items.Select(item => SubscriptionItem.Create(id, item, now)));
+        subscription.ApplyManaged(state with { Items = null }, null, now);
+        return subscription;
+    }
+
+    /// <summary>
+    /// Follows the provider (SUB-39): compares its picture with the record and takes over what differs. Canceled is
+    /// final. The items of a change scheduled for the next period wait for that period (SUB-43).
+    /// </summary>
+    public ManagedDifference ApplyManaged(ManagedState state, ManagedRequest? request, DateTimeOffset now)
+    {
+        if (!IsManaged)
+        {
+            throw new InvalidOperationException($"The subscription {Id} is run by Tahsil, not by a provider.");
+        }
+
+        var previous = Status;
+        if (IsTerminal)
+        {
+            return new ManagedDifference { Previous = previous };
+        }
+
+        if (request?.Scheduled is { } asked)
+        {
+            ScheduledChange = new ScheduledChange([.. asked.Select(item => new ScheduledChangeItem(item.Price.Id, item.Quantity ?? 1))], CurrentPeriodEnd);
+        }
+
+        var (renewed, moved) = FollowPeriod(state);
+        var (items, schedule) = FollowItems(state, request, renewed, now);
+
+        // A trial that was ended early ended when the first paid period began, whatever was planned.
+        var trialEnd = state.Status is SubscriptionStatus.Active or SubscriptionStatus.PastDue && state.TrialEnd > CurrentPeriodStart ? CurrentPeriodStart : state.TrialEnd;
+        var trial = state.Status != SubscriptionStatus.Canceled && trialEnd is not null && trialEnd != TrialEnd;
+        if (trial)
+        {
+            TrialEnd = trialEnd;
+        }
+
+        var cancellation = state.Status == SubscriptionStatus.Canceled ? End(state, request, now) : FollowCancellation(state, request, now);
+        if (state.Status != SubscriptionStatus.Canceled)
+        {
+            Status = state.Status;
+            PastDueSince = Status == SubscriptionStatus.PastDue ? PastDueSince ?? now : null;
+        }
+
+        var difference = new ManagedDifference
+        {
+            Previous = previous,
+            StatusChanged = previous != Status,
+            Renewed = renewed,
+            PeriodChanged = moved,
+            ItemsChanged = items,
+            ScheduleChanged = schedule,
+            TrialChanged = trial,
+            CancellationChanged = cancellation,
+        };
+        if (difference.Any)
+        {
+            Touch(now);
+        }
+
+        return difference;
+    }
+
+    private (bool Renewed, bool Moved) FollowPeriod(ManagedState state)
+    {
+        if (state.Period is not { } period || state.Status == SubscriptionStatus.Canceled || (period.Start == CurrentPeriodStart && period.End == CurrentPeriodEnd))
+        {
+            return (false, false);
+        }
+
+        // A new period follows the last one, or a trial that was ended early.
+        var renewed = period.Start >= CurrentPeriodEnd
+            || (Status == SubscriptionStatus.Trialing && state.Status != SubscriptionStatus.Trialing && period.Start > CurrentPeriodStart);
+        (CurrentPeriodStart, CurrentPeriodEnd) = (period.Start, period.End);
+        if (!renewed && ScheduledChange is { } scheduled)
+        {
+            ScheduledChange = scheduled with { EffectiveAt = period.End };
+        }
+
+        return (renewed, !renewed);
+    }
+
+    private (bool Items, bool Schedule) FollowItems(ManagedState state, ManagedRequest? request, bool renewed, DateTimeOffset now)
+    {
+        if (ScheduledChange is { } scheduled)
+        {
+            if (state.Items is null || Same(state.Items, scheduled.Items))
+            {
+                if (state.Items is not null && (renewed || CurrentPeriodStart >= scheduled.EffectiveAt))
+                {
+                    ScheduledChange = null;
+                    Take(state.Items, now);
+                    return (true, true);
+                }
+
+                return (false, request?.Scheduled is not null);
+            }
+
+            // The provider has other items than the ones scheduled: the change was taken back, or replaced.
+            ScheduledChange = null;
+            return (Take(state.Items, now), true);
+        }
+
+        return (state.Items is { } items && Take(items, now), false);
+    }
+
+    private bool End(ManagedState state, ManagedRequest? request, DateTimeOffset now)
+    {
+        // A cancellation that was planned keeps why it was.
+        if (CancellationReason is null || request?.Reason is not null)
+        {
+            var reason = request?.Reason ?? (Status == SubscriptionStatus.PastDue ? Subscriptions.CancellationReason.PaymentFailed : Subscriptions.CancellationReason.CanceledAtProvider);
+            RecordCancellation(reason, request?.Feedback, request?.Comment, now);
+        }
+
+        Status = SubscriptionStatus.Canceled;
+        EndedAt = state.EndedAt ?? now;
+        ScheduledChange = null;
+        return true;
+    }
+
+    private bool FollowCancellation(ManagedState state, ManagedRequest? request, DateTimeOffset now)
+    {
+        if (state.CancelAt is not { } at)
+        {
+            return CancelAt is not null && Resume(now).IsSuccess;
+        }
+
+        if (CancelAt == at && request?.Reason is null)
+        {
+            return false;
+        }
+
+        if (CancellationReason is null || request?.Reason is not null)
+        {
+            RecordCancellation(request?.Reason ?? Subscriptions.CancellationReason.CanceledAtProvider, request?.Feedback, request?.Comment, now);
+        }
+
+        CancelAt = at;
+        CancelAtPeriodEnd = at == CurrentPeriodEnd;
+        return true;
+    }
+
+    /// <summary>Replaces the items by the provider's; returns whether they were others.</summary>
+    private bool Take(IReadOnlyList<SubscriptionItemSpec> items, DateTimeOffset now)
+    {
+        var price = items[0].Price;
+        if (Same(items, [.. _items.Select(item => new ScheduledChangeItem(item.PriceId, item.Quantity))]))
+        {
+            return false;
+        }
+
+        (Interval, IntervalCount) = (price.Interval!.Value, (int)price.IntervalCount!.Value);
+        SetItems(items, now);
+        return true;
+    }
+
+    private static bool Same(IReadOnlyList<SubscriptionItemSpec> items, IReadOnlyList<ScheduledChangeItem> others) =>
+        items.Count == others.Count && items.All(item => others.Any(other => other.PriceId == item.Price.Id && (other.Quantity ?? 1) == (item.Quantity ?? 1)));
 
     /// <summary>The first invoice, or the invoices outstanding, were paid (SUB-8, SUB-14, DUN).</summary>
     public Result Activate(DateTimeOffset now)
@@ -409,6 +670,26 @@ public sealed class Subscription : AggregateRoot
     }
 
     /// <summary>
+    /// Ends the subscription because its customer is gone (CUS-8, KML-23), whatever state it is in: also one whose first
+    /// payment is still awaited, and one a merchant of record runs, which is then ended there as well (SUB-48).
+    /// </summary>
+    public Result End(CancellationReason reason, DateTimeOffset now)
+    {
+        if (IsTerminal)
+        {
+            return SubscriptionErrors.InvalidState(Status, "ended");
+        }
+
+        RecordCancellation(reason, null, null, now);
+        Status = SubscriptionStatus.Canceled;
+        EndedAt = now;
+        ScheduledChange = null;
+        IncompleteExpiresAt = null;
+        Touch(now);
+        return Result.Success();
+    }
+
+    /// <summary>
     /// Replaces the items now (SUB-18, SUB-19), dropping a scheduled change. Outside a trial, new items with another
     /// interval restart the period at the change, which becomes the anchor (SUB-21, MNY-28); during a trial the trial
     /// continues and the new interval applies after it (SUB-22). Returns whether the period restarted.
@@ -440,6 +721,14 @@ public sealed class Subscription : AggregateRoot
             }
         }
 
+        SetItems(items, now);
+        ScheduledChange = null;
+        Touch(now);
+        return restarts;
+    }
+
+    private void SetItems(IReadOnlyList<SubscriptionItemSpec> items, DateTimeOffset now)
+    {
         var kept = items.Select(item => item.Price.Id).ToHashSet();
         _items.RemoveAll(item => !kept.Contains(item.PriceId));
         foreach (var spec in items)
@@ -453,10 +742,6 @@ public sealed class Subscription : AggregateRoot
                 _items.Add(SubscriptionItem.Create(Id, spec, now));
             }
         }
-
-        ScheduledChange = null;
-        Touch(now);
-        return restarts;
     }
 
     /// <summary>
@@ -598,7 +883,7 @@ public sealed class Subscription : AggregateRoot
     /// </summary>
     private DateTimeOffset? ComputeNextCycleAt()
     {
-        if (IsTerminal)
+        if (IsTerminal || IsManaged)
         {
             return null;
         }

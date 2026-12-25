@@ -24,22 +24,31 @@ public sealed record CheckoutExpiredDetails(CheckoutMode Mode, string? ClientRef
 /// <summary>An item of a new subscription: the price's ID and the quantity, none for metered prices.</summary>
 public sealed record SubscriptionEventItem(Guid Price, int? Quantity);
 
-public sealed record SubscriptionCreatedDetails(SubscriptionStatus Status, IReadOnlyList<SubscriptionEventItem> Items, DateTimeOffset CurrentPeriodEnd, DateTimeOffset? TrialEnd);
+// In the details of subscription events, ManagedBy is the key of the merchant of record's connection that runs the
+// subscription, and nothing when Tahsil runs it (EVT-15).
+public sealed record SubscriptionCreatedDetails(
+    SubscriptionStatus Status, IReadOnlyList<SubscriptionEventItem> Items, DateTimeOffset CurrentPeriodEnd, DateTimeOffset? TrialEnd, string? ManagedBy = null);
 
-public sealed record SubscriptionUpdatedDetails(IReadOnlyList<string> Changed, SubscriptionStatus Status, SubscriptionStatus? PreviousStatus);
+public sealed record SubscriptionUpdatedDetails(
+    IReadOnlyList<string> Changed, SubscriptionStatus Status, SubscriptionStatus? PreviousStatus, string? ManagedBy = null);
 
-public sealed record SubscriptionRenewedDetails(DateTimeOffset PeriodStart, DateTimeOffset PeriodEnd, Guid? InvoiceId);
+/// <param name="PeriodStart">The new period's start.</param>
+/// <param name="PeriodEnd">The new period's end.</param>
+/// <param name="InvoiceId">The invoice of the renewal; none for a subscription a merchant of record runs, whose <c>invoice.paid</c> follows on its own.</param>
+/// <param name="ManagedBy">The connection that runs the subscription, when Tahsil does not.</param>
+public sealed record SubscriptionRenewedDetails(DateTimeOffset PeriodStart, DateTimeOffset PeriodEnd, Guid? InvoiceId, string? ManagedBy = null);
 
-public sealed record SubscriptionTrialWillEndDetails(DateTimeOffset TrialEnd);
+public sealed record SubscriptionTrialWillEndDetails(DateTimeOffset TrialEnd, string? ManagedBy = null);
 
-public sealed record SubscriptionWillRenewDetails(DateTimeOffset RenewsAt);
+public sealed record SubscriptionWillRenewDetails(DateTimeOffset RenewsAt, string? ManagedBy = null);
 
-public sealed record SubscriptionPastDueDetails(Guid? InvoiceId, string? FailureCode);
+public sealed record SubscriptionPastDueDetails(Guid? InvoiceId, string? FailureCode, string? ManagedBy = null);
 
 /// <param name="Reason">Why it ended.</param>
 /// <param name="EndedAt">When it ended.</param>
 /// <param name="Refund">What was refunded with the cancellation, in minor units, when a refund was asked for.</param>
-public sealed record SubscriptionCanceledDetails(CancellationReason Reason, DateTimeOffset EndedAt, long? Refund = null);
+/// <param name="ManagedBy">The connection that ran the subscription, when Tahsil did not.</param>
+public sealed record SubscriptionCanceledDetails(CancellationReason Reason, DateTimeOffset EndedAt, long? Refund = null, string? ManagedBy = null);
 
 /// <summary>
 /// The details of <c>invoice.created</c>, <c>invoice.finalized</c>, <c>invoice.paid</c>, <c>invoice.voided</c> and
@@ -56,6 +65,7 @@ public sealed record SubscriptionCanceledDetails(CancellationReason Reason, Date
 /// <param name="BillingReason">Why it was made.</param>
 /// <param name="FinalizeAt">For <c>invoice.created</c>: when the draft finalizes itself.</param>
 /// <param name="CheckoutSessionId">For <c>invoice.paid</c>: the checkout session that paid it.</param>
+/// <param name="IssuedBy">Who issued it; do not issue a legal invoice of your own for <see cref="InvoiceIssuer.Provider"/>.</param>
 public sealed record InvoiceDetails(
     string? Number,
     long Total,
@@ -67,10 +77,12 @@ public sealed record InvoiceDetails(
     Guid? SubscriptionId,
     BillingReason BillingReason,
     DateTimeOffset? FinalizeAt = null,
-    Guid? CheckoutSessionId = null);
+    Guid? CheckoutSessionId = null,
+    InvoiceIssuer IssuedBy = InvoiceIssuer.Tahsil);
 
 public sealed record InvoicePaymentFailedDetails(
-    string? Number, long AmountDue, string Currency, int Attempt, string? FailureCode, string? FailureCategory, DateTimeOffset? NextAttemptAt);
+    string? Number, long AmountDue, string Currency, int Attempt, string? FailureCode, string? FailureCategory, DateTimeOffset? NextAttemptAt,
+    InvoiceIssuer IssuedBy = InvoiceIssuer.Tahsil);
 
 public sealed record InvoiceActionRequiredDetails(string? Number, Uri? HostedUrl);
 

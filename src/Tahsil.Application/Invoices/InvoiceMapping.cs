@@ -11,7 +11,8 @@ public sealed class InvoiceMapper(ISecretEncryption encryption, InvoiceLinks lin
     {
         Id = invoice.Id,
         HostedInvoiceUrl = links.UrlFor(invoice),
-        Number = invoice.Number,
+        Number = invoice.DisplayNumber,
+        IssuedBy = invoice.IssuedBy.Map<InvoiceIssuer>(),
         CustomerId = invoice.CustomerId,
         SubscriptionId = invoice.SubscriptionId,
         Status = invoice.Status.Map<InvoiceStatus>(),

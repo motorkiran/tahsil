@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Tahsil.Application.Common;
 using Tahsil.Application.Connections;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Domain.Auditing;
 using Tahsil.Domain.Common;
 using Tahsil.Domain.Payments;
@@ -24,6 +25,7 @@ public sealed class PaymentReconciliation(
     ProviderAccess providers,
     PaymentOutcomes outcomes,
     PaymentRequests requests,
+    OpenSales sales,
     Attention attention,
     IOptions<PaymentOptions> options,
     BillingClock clock)
@@ -67,6 +69,10 @@ public sealed class PaymentReconciliation(
             case PaymentLookup.Found { Outcome.Status: ProviderStatus.Succeeded or ProviderStatus.Failed } found:
                 await outcomes.ApplyAsync(payment.Id, found.Outcome, CancellationToken.None);
                 return;
+            case not null when expiring && registry.IsMerchantOfRecord(connection):
+                // Its checkout can be closed, so that nobody pays there any more; without an answer the next step asks again (CHK-37).
+                await sales.CloseAsync(payment, connection);
+                break;
             case not null when expiring:
                 // ENG-18: without a success by the deadline the attempt ends, even if the provider's page is still open;
                 // a success after it is a late success (PAY-14).

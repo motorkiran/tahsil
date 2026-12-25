@@ -51,7 +51,7 @@ public sealed class IndexModel(
     /// <summary>For subscription sessions: the subscription, as the session creates it.</summary>
     public CheckoutSubscription? Subscription => View.Session.Subscription;
 
-    public bool OffersImmediateStart => !IsSetup && pageOptions.Value.ImmediateStartConsent.Enabled;
+    public bool OffersImmediateStart => !IsSetup && View.Seller is null && pageOptions.Value.ImmediateStartConsent.Enabled;
 
     public string ImmediateStartText => CheckoutTexts.ImmediateStart(pageOptions.Value, View.Locale);
 
@@ -59,8 +59,8 @@ public sealed class IndexModel(
 
     public string MarketingText => CheckoutTexts.Marketing(pageOptions.Value, Merchant.DisplayName ?? string.Empty, View.Locale);
 
-    /// <summary>Whether the page asks to save the card for future charges, in a box of its own (CHK-13).</summary>
-    public bool SavesCard => CheckoutPages.SavesCard(View.Session);
+    /// <summary>Whether the page asks to save the card for future charges, in a box of its own (CHK-13); another seller keeps it itself.</summary>
+    public bool SavesCard => View.Seller is null && CheckoutPages.SavesCard(View.Session);
 
     public string CardStorageText => pages.CardStorageText(View);
 
@@ -69,9 +69,12 @@ public sealed class IndexModel(
     public string Money(long amount) => Formatting.Money(
         amount, View.Session.Currency, Domain.Money.Currency.TryGet(View.Session.Currency, out var currency) ? currency.Exponent : 2, Culture);
 
+    /// <summary>An amount the customer will pay, with a word about the tax when its seller still adds it (CHK-35).</summary>
+    public string Price(long amount) => View.Seller is { TaxIncluded: false } ? $"{Money(amount)} {localizer["+ tax"].Value}" : Money(amount);
+
     public string Date(DateTimeOffset instant) => Formatting.Date(instant, billing.Value.Zone, Culture);
 
-    private string ButtonMode => Subscription switch
+    private string ButtonMode => View.Seller is not null ? "continue" : Subscription switch
     {
         null => IsSetup ? "setup" : "payment",
         { HasTrial: false } => "subscription",
@@ -110,7 +113,7 @@ public sealed class IndexModel(
         var submission = new CheckoutSubmission(
             Form.Email,
             Form.Name,
-            Form.Company ? CustomerType.Company : CustomerType.Individual,
+            View.Seller is not null ? View.CustomerType : Form.Company ? CustomerType.Company : CustomerType.Individual,
             Form.TaxId,
             Form.TaxOffice,
             string.IsNullOrWhiteSpace(Form.AddressLine1) ? null : new CustomerAddress(Form.AddressLine1, null, null, Form.City, Form.PostalCode, Form.Country ?? "TR"),
@@ -136,6 +139,7 @@ public sealed class IndexModel(
                 "checkout.paused" => localizer["Payments are paused for now. Please try again later."],
                 "checkout.discount_removed" => localizer["The discount does not apply to you and was removed. Check the total and continue."],
                 "subscription.kimlik_plan_conflict" => localizer["You already have a subscription to this service. Change its plan in your account instead."],
+                "checkout.not_supported_by_connection" => localizer["The payment could not be started. Please try again."],
                 _ => started.Error.Field is null ? localizer["The payment could not be started. Please try again."] : started.Error.Message,
             };
             Response.StatusCode = started.Error.Code == "checkout.attempts_exceeded" ? StatusCodes.Status429TooManyRequests : StatusCodes.Status400BadRequest;
@@ -199,15 +203,7 @@ public sealed class IndexModel(
     /// <summary>The page's policy, extended by the routed provider's sources (FND-42).</summary>
     public CspSources GetCspSources() => View is null
         ? new CspSources()
-        : new CspSources
-        {
-            Scripts = View.ContentSecurity.Scripts,
-            Frames = View.ContentSecurity.Frames,
-            Connections = View.ContentSecurity.Connections,
-            Images = View.ContentSecurity.Images,
-            FormActions = View.ContentSecurity.FormActions,
-            ForbidScripts = CardForm is not null,
-        };
+        : CspSources.From(View.ContentSecurity) with { ForbidScripts = CardForm is not null };
 
     /// <summary>A document of the page as the box shows it, with the details known so far.</summary>
     public Task<string?> DocumentAsync(string key, CancellationToken cancellationToken) => pages.RenderDocumentAsync(
@@ -268,6 +264,11 @@ public sealed class IndexModel(
         if (code == Application.Kimlik.KimlikPlanRule.Conflict.Code)
         {
             return localizer["You already have a subscription to this service, so this one was not started. Your payment is refunded."];
+        }
+
+        if (code == CheckoutPageErrors.SaleChanged.Code)
+        {
+            return localizer["What was paid did not match this order, so your payment is refunded. Please try again."];
         }
 
         var failure = Enum.GetValues<FailureCode>().FirstOrDefault(candidate => Application.Payments.FailureMessages.Name(candidate) == code, FailureCode.ProviderError);

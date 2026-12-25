@@ -1,0 +1,207 @@
+{
+ "source": "A refused email, a total below the minimum, the rate limit, and no answer. Built from the examples in Paddle's API reference (developer.paddle.com, read on 2026-12-25), not yet recorded from a sandbox.",
+ "exchanges": [
+  {
+   "request": {
+    "method": "POST",
+    "path": "/customers",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    },
+    "json": {
+     "email": "ada@example.com",
+     "name": "Ada Lovelace",
+     "locale": "en",
+     "custom_data": {
+      "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+     }
+    }
+   },
+   "response": {
+    "status": 400,
+    "json": {
+     "error": {
+      "type": "request_error",
+      "code": "customer_email_domain_not_allowed",
+      "detail": "The email address domain is not allowed.",
+      "documentation_url": "https://developer.paddle.com/errors"
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "POST",
+    "path": "/transactions",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    },
+    "json": {
+     "customer_id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+     "currency_code": "USD",
+     "items": [
+      {
+       "quantity": 1,
+       "price": {
+        "name": "Lifetime",
+        "description": "Tahsil price pro-monthly",
+        "unit_price": {
+         "amount": "2990",
+         "currency_code": "USD"
+        },
+        "quantity": {
+         "minimum": 1,
+         "maximum": 1
+        },
+        "billing_cycle": null,
+        "trial_period": null,
+        "tax_mode": "account_setting",
+        "custom_data": {
+         "tahsil_price": "0199c0de-0000-7000-8000-0000000000f1"
+        },
+        "product": {
+         "name": "Pro",
+         "description": null,
+         "tax_category": "saas"
+        }
+       }
+      }
+     ],
+     "custom_data": {
+      "tahsil_payment": "0199c0de0000700080000000000000a1",
+      "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+     }
+    }
+   },
+   "response": {
+    "status": 400,
+    "json": {
+     "error": {
+      "type": "request_error",
+      "code": "transaction_balance_less_than_charge_limit",
+      "detail": "The transaction balance is below the minimum charge.",
+      "documentation_url": "https://developer.paddle.com/errors"
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "POST",
+    "path": "/transactions",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    },
+    "json": {
+     "customer_id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+     "currency_code": "USD",
+     "items": [
+      {
+       "quantity": 1,
+       "price": {
+        "name": "Lifetime",
+        "description": "Tahsil price pro-monthly",
+        "unit_price": {
+         "amount": "2990",
+         "currency_code": "USD"
+        },
+        "quantity": {
+         "minimum": 1,
+         "maximum": 1
+        },
+        "billing_cycle": null,
+        "trial_period": null,
+        "tax_mode": "account_setting",
+        "custom_data": {
+         "tahsil_price": "0199c0de-0000-7000-8000-0000000000f1"
+        },
+        "product": {
+         "name": "Pro",
+         "description": null,
+         "tax_category": "saas"
+        }
+       }
+      }
+     ],
+     "custom_data": {
+      "tahsil_payment": "0199c0de0000700080000000000000a1",
+      "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+     }
+    }
+   },
+   "response": {
+    "status": 429,
+    "json": {
+     "error": {
+      "type": "request_error",
+      "code": "too_many_requests",
+      "detail": "IP address exceeded the allowed rate limit.",
+      "documentation_url": "https://developer.paddle.com/errors"
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    },
+    "headers": {
+     "Retry-After": "42"
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "POST",
+    "path": "/transactions",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    },
+    "json": {
+     "customer_id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+     "currency_code": "USD",
+     "items": [
+      {
+       "quantity": 1,
+       "price": {
+        "name": "Lifetime",
+        "description": "Tahsil price pro-monthly",
+        "unit_price": {
+         "amount": "2990",
+         "currency_code": "USD"
+        },
+        "quantity": {
+         "minimum": 1,
+         "maximum": 1
+        },
+        "billing_cycle": null,
+        "trial_period": null,
+        "tax_mode": "account_setting",
+        "custom_data": {
+         "tahsil_price": "0199c0de-0000-7000-8000-0000000000f1"
+        },
+        "product": {
+         "name": "Pro",
+         "description": null,
+         "tax_category": "saas"
+        }
+       }
+      }
+     ],
+     "custom_data": {
+      "tahsil_payment": "0199c0de0000700080000000000000a1",
+      "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+     }
+    }
+   },
+   "failure": "timeout"
+  }
+ ]
+}

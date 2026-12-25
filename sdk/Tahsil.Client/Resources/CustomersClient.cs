@@ -36,10 +36,14 @@ public sealed class CustomersClient
     public Task<CustomerResponse> UpdateAsync(Guid id, UpdateCustomerRequest request, RequestOptions? options = null, CancellationToken cancellationToken = default) =>
         _http.SendAsync<CustomerResponse>(HttpMethod.Patch, $"customers/{id}", request, options, cancellationToken);
 
-    /// <summary>Delete or anonymize a customer. Deletes a customer without billing history (204). A customer with history is anonymized instead, and returned (200).</summary>
+    /// <summary>Delete or anonymize a customer. Deletes a customer without billing history (204). A customer with history is anonymized instead, and returned (200): their subscriptions end now, without a refund or a final invoice, and their cards are removed.</summary>
+    /// <param name="id">The ID.</param>
+    /// <param name="voidOpenInvoices">Whether the customer's open invoices are voided; they stay owed otherwise. Needs <c>tahsil.invoices:write</c>.</param>
+    /// <param name="options">The idempotency key or expected version of the call, and its response's version.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The anonymized customer when they had billing history; <see langword="null"/> when they were deleted.</returns>
-    public Task<CustomerResponse?> DeleteAsync(Guid id, RequestOptions? options = null, CancellationToken cancellationToken = default) =>
-        _http.SendOptionalAsync<CustomerResponse>(HttpMethod.Delete, $"customers/{id}", null, options, cancellationToken);
+    public Task<CustomerResponse?> DeleteAsync(Guid id, bool? voidOpenInvoices = null, RequestOptions? options = null, CancellationToken cancellationToken = default) =>
+        _http.SendOptionalAsync<CustomerResponse>(HttpMethod.Delete, TahsilHttp.WithQuery($"customers/{id}", ("voidOpenInvoices", voidOpenInvoices)), null, options, cancellationToken);
 
     /// <summary>Export a customer's data. Everything Tahsil holds about the customer, for data subject requests under KVKK.</summary>
     public Task<CustomerExportResponse> ExportAsync(Guid id, RequestOptions? options = null, CancellationToken cancellationToken = default) =>

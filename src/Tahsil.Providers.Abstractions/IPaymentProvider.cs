@@ -16,6 +16,12 @@ public interface IPaymentProvider
     /// </summary>
     ProviderCapabilities CapabilitiesFor(IReadOnlyDictionary<string, string> settings) => Descriptor.Capabilities;
 
+    /// <summary>
+    /// What is wrong with a connection's values taken together, such as a key of the other environment; none when nothing
+    /// is. Checked, without any call, whenever an operator saves the connection.
+    /// </summary>
+    FieldProblem? CheckConnection(ProviderEnvironment environment, IReadOnlyDictionary<string, string> credentials, IReadOnlyDictionary<string, string> settings) => null;
+
     Task<ConnectionTestResult> TestConnectionAsync(ProviderContext context, CancellationToken cancellationToken);
 
     /// <summary>Begins a payment (or card setup) with the customer present.</summary>

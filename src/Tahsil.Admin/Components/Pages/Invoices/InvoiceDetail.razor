@@ -11,10 +11,10 @@
 @if (_invoice is { } invoice)
 {
     <MudStack Row AlignItems="AlignItems.Center" Class="mb-4">
-        <MudText Typo="Typo.h4" HtmlTag="h1">@(invoice.Number ?? "Draft invoice")</MudText>
+        <MudText Typo="Typo.h4" HtmlTag="h1">@(invoice.Number ?? (invoice.Status == InvoiceStatus.Draft ? "Draft invoice" : "Invoice without a number yet"))</MudText>
         <InvoiceStatusChip Status="invoice.Status" />
         <MudSpacer />
-        @if (Session.Has(TahsilPermissions.InvoicesWrite))
+        @if (Session.Has(TahsilPermissions.InvoicesWrite) && invoice.IssuedBy == InvoiceIssuer.Tahsil)
         {
             @if (invoice.Status == InvoiceStatus.Draft)
             {
@@ -42,6 +42,13 @@
         }
     </MudStack>
 
+    @if (invoice.IssuedBy == InvoiceIssuer.Provider)
+    {
+        <MudAlert Severity="Severity.Info" Dense Class="mb-4" id="issued-by-provider">
+            A merchant of record sold this and issued the invoice, with its own number and tax. This is Tahsil's record of it: do not issue a legal invoice to the customer for it.
+        </MudAlert>
+    }
+
     <MudGrid>
         <MudItem xs="12" md="6">
             <MudPaper Outlined Class="pa-4">
@@ -52,7 +59,7 @@
                         <tr><th>Reason</th><td>@Snake(invoice.BillingReason)</td></tr>
                         <tr><th>Collection</th><td>@Snake(invoice.CollectionMethod)</td></tr>
                         <tr><th>Due</th><td><Moment Value="invoice.DueDate" Empty="–" /></td></tr>
-                        <tr><th>Next attempt</th><td><Moment Value="invoice.NextPaymentAttemptAt" Empty="–" /></td></tr>
+                        <tr><th>Next attempt</th><td>@if (invoice.IssuedBy == InvoiceIssuer.Provider && invoice.Status == InvoiceStatus.Open) { <span>Decided by the provider</span> } else { <Moment Value="invoice.NextPaymentAttemptAt" Empty="–" /> }</td></tr>
                         <tr><th>Attempts</th><td>@invoice.AttemptCount</td></tr>
                         @if (invoice.DunningStartedAt is { } dunning)
                         {
@@ -60,7 +67,7 @@
                             <tr><th>Final action</th><td><Moment Value="invoice.DunningDeadlineAt" Empty="–" /></td></tr>
                         }
                         <tr><th>Legal invoice</th><td>@(invoice.LegalInvoice?.Number ?? "–")</td></tr>
-                        <tr><th>Hosted page</th><td>@if (invoice.HostedInvoiceUrl is { } hosted) { <MudLink Href="@hosted.AbsoluteUri" Target="_blank" id="hosted-link">Open</MudLink> } else { <span>–</span> }</td></tr>
+                        <tr><th>@(invoice.IssuedBy == InvoiceIssuer.Provider ? "Provider's document" : "Hosted page")</th><td>@if (invoice.HostedInvoiceUrl is { } hosted) { <MudLink Href="@hosted.AbsoluteUri" Target="_blank" id="hosted-link">Open</MudLink> } else { <span>–</span> }</td></tr>
                         <tr><th>Memo</th><td>@invoice.Memo</td></tr>
                         <tr><th>Created</th><td><Moment Value="invoice.CreatedAt" /></td></tr>
                     </tbody>
@@ -73,7 +80,7 @@
                     <tbody>
                         <tr><th>Subtotal</th><td>@Money(invoice.Subtotal)</td></tr>
                         <tr><th>Discount</th><td id="discount">@Money(invoice.DiscountTotal)@(invoice.Discounts.Count > 0 ? $" ({string.Join(", ", invoice.Discounts.Select(discount => discount.Name))})" : null)</td></tr>
-                        <tr><th>Tax</th><td>@Money(invoice.TaxTotal)</td></tr>
+                        <tr><th>@(invoice.IssuedBy == InvoiceIssuer.Provider ? "Tax by the provider" : "Tax")</th><td>@Money(invoice.TaxTotal)</td></tr>
                         <tr><th>Total</th><td>@Money(invoice.Total)</td></tr>
                         <tr><th>Applied balance</th><td>@Money(invoice.AppliedBalance)</td></tr>
                         <tr><th>Amount due</th><td>@Money(invoice.AmountDue)</td></tr>

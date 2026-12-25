@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = AdminAuthentication.Policy)]
 @using Tahsil.Application.AttentionItems
 @using Tahsil.Application.Auditing
+@using Tahsil.Application.MerchantsOfRecord
 @using Tahsil.Application.Payments
 @using Tahsil.Domain.Auditing
 @inherits AdminPageBase
@@ -44,6 +45,13 @@
                 <tr><th>Initiator</th><td>@payment.Initiator.ToString().ToLowerInvariant() (@payment.Actor.Type.ToString().ToLowerInvariant() @payment.Actor.Id)</td></tr>
                 <tr><th>Method</th><td>@payment.Method.ToString().ToLowerInvariant()</td></tr>
                 <tr><th>Provider payment ID</th><td><code>@payment.ProviderPaymentId</code></td></tr>
+                @if (_sale is { ProviderName: { } seller } sale)
+                {
+                    <tr><th>Sold by</th><td id="sold-by">@seller</td></tr>
+                    <tr><th>Its fee</th><td id="provider-fee">@(sale.Fee is { } fee ? AdminFormat.Money(fee, payment.Currency) : "–")</td></tr>
+                    <tr><th>Your earnings</th><td id="provider-earnings">@(sale.Earnings is { } earnings ? AdminFormat.Money(earnings, payment.Currency) : "–")</td></tr>
+                    <tr><th>Card</th><td>@(sale.Card ?? "–")</td></tr>
+                }
                 <tr><th>3-D Secure</th><td>@(payment.ThreeDSecure switch { true => "Yes", false => "No", null => "–" })</td></tr>
                 @if (payment.FailureCode is not null)
                 {
@@ -69,7 +77,7 @@
         </HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="Reference"><code>@context.Reference</code></MudTd>
-            <MudTd DataLabel="Status">@context.Status.ToString().ToLowerInvariant() @context.FailureMessage</MudTd>
+            <MudTd DataLabel="Status">@context.Status.ToString().ToLowerInvariant()@(context.Status == RefundStatus.Processing && _sale?.ProviderName is { } approver ? $", waits for {approver}'s approval" : null) @context.FailureMessage</MudTd>
             <MudTd DataLabel="Amount">@AdminFormat.Money(context.Amount, context.Currency)</MudTd>
             <MudTd DataLabel="Kind">@Snake(context.Kind.ToString())</MudTd>
             <MudTd DataLabel="Reason">@Snake(context.Reason.ToString()) @context.Note</MudTd>
@@ -99,6 +107,7 @@
 
 @code {
     private PaymentResponse? _payment;
+    private SaleFigures? _sale;
     private IReadOnlyList<RefundResponse> _refunds = [];
     private IReadOnlyList<AuditEventResponse>? _history;
 
@@ -112,6 +121,7 @@
     private async Task LoadAsync()
     {
         _payment = await ReadAsync<GetPaymentHandler, PaymentResponse>((handler, token) => handler.HandleAsync(Id, token));
+        _sale = await ReadAsync<GetSaleFiguresHandler, SaleFigures>((handler, token) => handler.HandleAsync(Id, token));
         _refunds = (await ReadAsync<ListRefundsHandler, Page<RefundResponse>>((handler, token) => handler.HandleAsync(new ListRefundsQuery(Payment: Id, Limit: Paging.MaxLimit), token)))?.Items ?? [];
         if (Session.Has(TahsilPermissions.AuditRead))
         {
@@ -122,7 +132,7 @@
 
     private async Task RefundAsync()
     {
-        var parameters = new DialogParameters<RefundDialog> { { dialog => dialog.Payment, _payment! } };
+        var parameters = new DialogParameters<RefundDialog> { { dialog => dialog.Payment, _payment! }, { dialog => dialog.Seller, _sale?.ProviderName } };
         var dialog = await Dialogs.ShowAsync<RefundDialog>("Refund the payment", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         if (await dialog.Result is not { Canceled: false, Data: CreateRefundRequest request })
         {
@@ -141,6 +151,7 @@
                 {
                     RefundStatus.Succeeded => "The refund succeeded.",
                     RefundStatus.Failed => $"The refund failed: {refunded.Value.FailureMessage}",
+                    _ when _sale?.ProviderName is { } seller => $"{seller} has the refund and approves it first; Tahsil follows it.",
                     _ => "The refund is processing; reconciliation settles it.",
                 },
                 refunded.Value.Status == RefundStatus.Succeeded ? Severity.Success : Severity.Warning);

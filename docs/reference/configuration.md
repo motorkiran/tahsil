@@ -87,7 +87,7 @@ From the `Tahsil:Checkout` section: the page's consents and pay button.
 | `MaxAttemptsPerAddressPerHour` | `10` | Attempts per network (an IPv4 address or an IPv6 /64) per hour, across sessions. |
 | `MaxFailedAttemptsPerCustomerPerDay` | `10` | Failed attempts per customer per day. |
 | `MaxPaymentAttempts` | `5` | Payment attempts per session. |
-| `PayButtonText` | – | The pay button's text per locale and mode, such as `PayButtonText:tr:payment`; `{amount}` is the total. |
+| `PayButtonText` | – | The pay button's text per locale and mode, such as `PayButtonText:tr:payment`; `{amount}` is the total. The modes are `payment`, `subscription`, `setup`, `trial`, `trial_with_card`, and `continue` before a merchant of record's own checkout. |
 
 ## `Tahsil:Database`
 

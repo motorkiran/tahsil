@@ -126,10 +126,13 @@ internal sealed class TimeTravel(
         }
     }
 
-    /// <summary>Runs every worker until none finds anything due at the clock's current time.</summary>
+    /// <summary>
+    /// Runs every worker that follows the billing clock until none finds anything due at its current time. The
+    /// subscriptions of merchants of record stay where they are, in real time (ENG-28).
+    /// </summary>
     private async Task RunWorkersAsync(CancellationToken cancellationToken)
     {
-        var workers = services.GetServices<IHostedService>().OfType<IRunnableWorker>().ToList();
+        var workers = services.GetServices<IHostedService>().OfType<IRunnableWorker>().Where(worker => worker.FollowsBillingClock).ToList();
         int processed;
         var rounds = 0;
         do

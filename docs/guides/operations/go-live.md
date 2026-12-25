@@ -26,7 +26,8 @@ A checklist before Tahsil takes real payments. Go through it on the Live mode in
       without 3D Secure and card storage for renewals; PayTR's three permissions for direct form mode; the bank POS
       settings in Craftgate. See the [provider guides](../providers/README.md).
 - [ ] The notification URL of each connection registered with its provider.
-- [ ] **Run a test payment** on each connection with a real card, and see it refunded.
+- [ ] **Run a test payment** on each connection with a real card, and see it refunded. For Paddle, buy and refund a
+      product.
 - [ ] The egress address registered with providers that ask for one.
 
 ## Email
@@ -41,6 +42,7 @@ A checklist before Tahsil takes real payments. Go through it on the Live mode in
 - [ ] Its webhook endpoints, with their secrets, handling each `webhook-id` once.
 - [ ] Legal invoices: the application issues the e-Fatura or e-Arşiv invoice with its integrator from
       `invoice.paid`, and records its number on Tahsil's invoice (`legalInvoice`), so the customer's documents show it.
+      It skips the invoices with `issuedBy: "provider"`, which a merchant of record has issued.
 
 ## Administration
 

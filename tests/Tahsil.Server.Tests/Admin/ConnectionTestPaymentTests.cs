@@ -85,7 +85,7 @@ public sealed class ConnectionTestPaymentTests(TahsilServerFixture server)
     /// <summary>Starts a test payment of the simulator connection in the panel and returns the page to pay it on.</summary>
     private static async Task<Uri> StartAsync(AdminComponents admin, IRenderedComponent<ConnectionsPage> page)
     {
-        page.WaitForElement("button.test-payment").Click();
+        page.Press("button.test-payment");
         admin.Confirm("Create the test payment");
         admin.WaitForNotification("The test payment is ready to pay.");
         admin.Dialogs.WaitForElement("#test-payment-url");

@@ -1,6 +1,7 @@
 @page "/admin/subscriptions/{Id:guid}"
 @attribute [Authorize(Policy = AdminAuthentication.Policy)]
 @using Tahsil.Application.Invoices
+@using Tahsil.Application.MerchantsOfRecord
 @using Tahsil.Application.Payments
 @using Tahsil.Application.PaymentMethods
 @using Tahsil.Application.Subscriptions
@@ -25,7 +26,11 @@
             {
                 <MudButton Variant="Variant.Outlined" OnClick="ChangeTrialEndAsync" id="trial-end">Change the trial's end</MudButton>
             }
-            @if (subscription.Status == SubscriptionStatus.PastDue && Session.Has(TahsilPermissions.InvoicesWrite) && OldestOpenInvoice is not null)
+            @if (subscription.ManagedBy is not null)
+            {
+                <MudButton Variant="Variant.Outlined" OnClick="SyncAsync" id="sync">Sync now</MudButton>
+            }
+            else if (subscription.Status == SubscriptionStatus.PastDue && Session.Has(TahsilPermissions.InvoicesWrite) && OldestOpenInvoice is not null)
             {
                 <MudButton Variant="Variant.Outlined" OnClick="RetryPaymentAsync" id="retry-payment">Retry payment</MudButton>
             }
@@ -40,6 +45,19 @@
         }
     </MudStack>
 
+    @if (_managed is { } managed)
+    {
+        <MudAlert Severity="Severity.Info" Dense Class="mb-4" id="managed-by">
+            Managed by @managed.ProviderName: it sold this subscription, renews it, collects for it and writes to the customer about payments. Changes made here are made there first.
+        </MudAlert>
+        @if (managed.Waiting is { } waiting)
+        {
+            <MudAlert Severity="Severity.Warning" Dense Class="mb-4" id="waiting-change">
+                The change <code>@waiting</code> of <Moment Value="managed.WaitingSince" /> waits for @managed.ProviderName's answer. "Sync now" asks for it.
+            </MudAlert>
+        }
+    }
+
     <MudGrid>
         <MudItem xs="12" md="6">
             <MudPaper Outlined Class="pa-4">
@@ -48,7 +66,12 @@
                         <tr><th>ID</th><td><code>@subscription.Id</code></td></tr>
                         <tr><th>Customer</th><td><MudLink Href="@($"/admin/customers/{subscription.CustomerId}")">@subscription.CustomerId</MudLink></td></tr>
                         <tr><th>Collection</th><td>@Snake(subscription.CollectionMethod)@(subscription.DaysUntilDue is { } days ? $", due in {days} days" : null)</td></tr>
-                        <tr><th>Card</th><td>@(subscription.DefaultPaymentMethodId?.ToString() ?? "The customer's default")</td></tr>
+                        <tr><th>Card</th><td>@(_managed is not null ? $"Kept by {_managed.ProviderName}" : subscription.DefaultPaymentMethodId?.ToString() ?? "The customer's default")</td></tr>
+                        @if (subscription.ManagedBy is { } managedBy)
+                        {
+                            <tr><th>Managed by</th><td id="provider-subscription">@(_managed?.ProviderName ?? managedBy.Provider) <code>@managedBy.Reference</code>, connection <code>@managedBy.Connection</code></td></tr>
+                            <tr><th>Last sync</th><td id="last-sync"><Moment Value="_managed?.LastSyncedAt" Empty="never" />, next <Moment Value="_managed?.NextSyncAt" Empty="none" /></td></tr>
+                        }
                         <tr><th>Discount</th><td id="discount">@if (subscription.Discount is { } discount) { <MudLink Href="@($"/admin/coupons/{discount.Coupon.Key}")">@discount.Coupon.Name</MudLink> <span>@Coupons.CouponText.Discount(discount.Coupon)@(discount.CyclesRemaining is { } left ? $", {left} left" : null)</span> } else { <span>–</span> }</td></tr>
                         <tr><th>Created</th><td><Moment Value="subscription.CreatedAt" /></td></tr>
                         @if (_kimlik is { IsSynced: true } kimlik)
@@ -155,6 +178,7 @@
     private IReadOnlyList<InvoiceResponse> _invoices = [];
     private IReadOnlyList<SubscriptionItemUsageResponse> _usage = [];
     private Tahsil.Application.Kimlik.KimlikSyncState? _kimlik;
+    private ManagedSubscriptionState? _managed;
 
     [Parameter]
     public Guid Id { get; set; }
@@ -175,6 +199,9 @@
             (_subscription, _version) = (read.Value, read.Version);
         }
 
+        _managed = _subscription?.ManagedBy is null
+            ? null
+            : await ReadAsync<GetManagedSubscriptionStateHandler, ManagedSubscriptionState>((handler, token) => handler.HandleAsync(Id, token));
         if (Session.Has(TahsilPermissions.InvoicesRead))
         {
             _invoices = (await ReadAsync<ListInvoicesHandler, Page<InvoiceResponse>>(
@@ -190,7 +217,8 @@
 
     private async Task Saved(Versioned<SubscriptionResponse>? saved)
     {
-        if (saved is not null)
+        // A change that a provider did not answer waits for it, which the page then says (SUB-40).
+        if (saved is not null || _managed is not null)
         {
             await LoadAsync();
         }
@@ -209,6 +237,13 @@
         }
     }
 
+    /// <summary>Reads a managed subscription from its provider now (SUB-49).</summary>
+    private async Task SyncAsync()
+    {
+        await ChangeAsync<ManagedRequests, Versioned<SubscriptionResponse>>((requests, token) => requests.SyncAsync(Id, token), "The subscription is up to date.");
+        await LoadAsync();
+    }
+
     private async Task DropScheduledChangeAsync() =>
         await Saved(await UpdateAsync(new UpdateSubscriptionRequest { ScheduledChange = null }, "The scheduled change was dropped."));
 
@@ -224,7 +259,11 @@
 
     private async Task CancelAsync()
     {
-        var parameters = new DialogParameters<CancelSubscriptionDialog> { { dialog => dialog.CanRefund, Session.Has(TahsilPermissions.RefundsWrite) } };
+        var parameters = new DialogParameters<CancelSubscriptionDialog>
+        {
+            { dialog => dialog.CanRefund, Session.Has(TahsilPermissions.RefundsWrite) },
+            { dialog => dialog.Provider, _managed?.ProviderName },
+        };
         var dialog = await Dialogs.ShowAsync<CancelSubscriptionDialog>("Cancel the subscription", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         if (await dialog.Result is { Canceled: false, Data: CancelSubscriptionRequest request })
         {

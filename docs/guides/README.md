@@ -6,7 +6,8 @@
 - Concepts: [catalog](concepts/catalog.md), [subscriptions](concepts/subscriptions.md),
   [invoices](concepts/invoices.md), [dunning](concepts/dunning.md), [coupons](concepts/coupons.md),
   [usage-based billing](concepts/usage.md), [customer portal](concepts/portal.md) and [Kimlik](concepts/kimlik.md).
-- [Payment providers](providers/README.md): iyzico, Stripe, PayTR and Craftgate.
+- [Payment providers](providers/README.md): iyzico, Stripe, PayTR, Craftgate
+  and Paddle.
 - Operations: [deployment](operations/deployment.md), [runbooks](operations/runbooks.md), the
   [going live checklist](operations/go-live.md) and [performance](operations/performance.md).
 - Reference: the [configuration](../reference/configuration.md) and the [API](../reference/api.md), both generated from

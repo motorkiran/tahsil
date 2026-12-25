@@ -19,3 +19,9 @@ API and the admin panel lists what is being recovered, and the dashboard shows t
 Your application learns of each step from `invoice.payment_failed`, `subscription.past_due`,
 `invoice.action_required`, `invoice.paid` and `subscription.canceled`. With Kimlik, a past-due customer keeps their
 plan until the final action (`Tahsil:Kimlik:PastDueAccess`).
+
+## Merchants of record
+
+A merchant of record, such as [Paddle](../providers/paddle.md), retries, writes to the customer and gives up by its own
+settings. `Tahsil:Dunning` does not apply to its subscriptions; Tahsil records each failed attempt and follows the
+outcome.

@@ -29,6 +29,24 @@
 }
 else
 {
+    @if (Model.View.Managed.Count > 0)
+    {
+        <section id="managed-cards" aria-labelledby="managed-cards-title">
+            <h2 id="managed-cards-title">@L["Cards of your subscriptions"]</h2>
+            <p class="hint">@L["The seller of these subscriptions keeps their cards."]</p>
+            <ul class="list">
+                @foreach (var (id, managed) in Model.View.Managed)
+                {
+                    <li class="card-row" data-subscription="@id">
+                        <span><strong>@managed.Plan</strong>@if (managed.CardLast4 is { } last4) { <span class="hint"> @(managed.CardBrand ?? L["card"].Value) •••• @last4</span> }</span>
+                        <a class="button button-secondary button-small update-card" href="/portal/@Model.Token/subscriptions/@id/card">@L["Update card"]</a>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+    @if (Model.ShowsOwnCards)
+    {
     <section id="cards" aria-labelledby="cards-title">
         <h2 id="cards-title">@L["Saved cards"]</h2>
         @if (Model.View.Cards.Count == 0)
@@ -87,6 +105,7 @@ else
             <p id="next-payment">@L["Your card is updated when you make your next payment."]</p>
         }
     </section>
+    }
 }
 
 <p><a href="/portal/@Model.Token?done=overview" id="overview">@L["Back to billing"]</a></p>

@@ -93,7 +93,7 @@ public sealed partial class CreateCheckoutSessionHandler(
                 : null,
         };
         var subscription = recurring is null ? null : Subscription(request.Subscription, recurring);
-        var connection = await ConnectionCheckAsync(request.Mode, currency, quote, subscription, cancellationToken);
+        var connection = await ConnectionCheckAsync(request, currency, quote, recurring, subscription, cancellationToken);
         if (connection.IsFailure)
         {
             return connection.Error;
@@ -377,7 +377,11 @@ public sealed partial class CreateCheckoutSessionHandler(
             .Concat(oneTime.Select(item => new Model.CheckoutItem(item.Price.Id, item.Quantity)))
             .ToList();
         return new Sale(
-            first.Currency, items, trial ? [] : [.. recurring, .. drafts], new RecurringSale(first.Interval.Value, first.IntervalCount.Value, recurring, trialDays, data.TrialEnd));
+            first.Currency,
+            items,
+            trial ? [] : [.. recurring, .. drafts],
+            new RecurringSale(
+                first.Interval.Value, first.IntervalCount.Value, recurring, trialDays, data.TrialEnd, specs.Exists(spec => spec.Price.UsageType == Domain.Catalog.UsageType.Metered)));
     }
 
     /// <summary>The subscription to create, as asked; the connection decides how its invoices are collected.</summary>
@@ -413,7 +417,12 @@ public sealed partial class CreateCheckoutSessionHandler(
     /// cards is collected by invoices sent to the customer instead; returns the subscription as it will be collected.
     /// </summary>
     private async Task<Result<Model.CheckoutSubscription?>> ConnectionCheckAsync(
-        CheckoutMode mode, string currency, Model.CheckoutQuote quote, Model.CheckoutSubscription? subscription, CancellationToken cancellationToken)
+        CreateCheckoutSessionRequest request,
+        string currency,
+        Model.CheckoutQuote quote,
+        RecurringSale? recurring,
+        Model.CheckoutSubscription? subscription,
+        CancellationToken cancellationToken)
     {
         if (await context.RoutedConnectionAsync(currency, cancellationToken) is not { } connection
             || registry.Find(connection.Provider) is not { } provider)
@@ -426,9 +435,18 @@ public sealed partial class CreateCheckoutSessionHandler(
             return Model.CheckoutErrors.Paused;
         }
 
-        // Saving a card without a purchase needs native support or the connection's verification charge (ADP-15).
+        var minimum = Math.Max(1, provider.Descriptor.MinimumAmounts.GetValueOrDefault(currency));
         var capabilities = provider.CapabilitiesFor(connection.Settings);
-        if (mode == CheckoutMode.Setup || subscription is { CollectsCardForTrial: true, HasTrial: true })
+        if (capabilities.MerchantOfRecord)
+        {
+            // The provider needs a card even for a trial (SUB-45).
+            return RefusedSale(request, quote, recurring, subscription, minimum) is { } refused
+                ? refused
+                : subscription is null ? subscription : subscription with { CollectsCardForTrial = true, DaysUntilDue = null };
+        }
+
+        // Saving a card without a purchase needs native support or the connection's verification charge (ADP-15).
+        if (request.Mode == CheckoutMode.Setup || subscription is { CollectsCardForTrial: true, HasTrial: true })
         {
             return Connections.CardSetups.AmountFor(connection, provider, currency) is not null
                 ? subscription
@@ -440,10 +458,41 @@ public sealed partial class CreateCheckoutSessionHandler(
             subscription = subscription with { CollectionMethod = CollectionMethod.SendInvoice, DaysUntilDue = subscription.DaysUntilDue ?? 0 };
         }
 
-        var minimum = Math.Max(1, provider.Descriptor.MinimumAmounts.GetValueOrDefault(currency));
         return subscription is { NeedsPayment: false } || quote.AmountDue >= minimum
             ? subscription
             : Model.CheckoutErrors.InvalidItems("items", $"The total due is below the smallest amount the provider takes ({minimum} minor units).");
+    }
+
+    /// <summary>What cannot be sold through a merchant of record, and why (CHK-34).</summary>
+    private static Error? RefusedSale(
+        CreateCheckoutSessionRequest request, Model.CheckoutQuote quote, RecurringSale? recurring, Model.CheckoutSubscription? subscription, long minimum)
+    {
+        if (request.Mode == CheckoutMode.Setup)
+        {
+            return Model.CheckoutErrors.NotSupportedByConnection("save cards without a payment");
+        }
+
+        if (recurring is { IsMetered: true })
+        {
+            return Model.CheckoutErrors.NotSupportedByConnection("bill metered prices", "items");
+        }
+
+        if (request.Coupon is not null || request.PromotionCode is not null)
+        {
+            return Model.CheckoutErrors.NotSupportedByConnection("take Tahsil's coupons", request.Coupon is not null ? "coupon" : "promotionCode");
+        }
+
+        if (subscription is { HasTrial: true } && request.Subscription?.PaymentMethodCollection == PaymentMethodCollectionMode.IfRequired)
+        {
+            return Model.CheckoutErrors.NotSupportedByConnection("start a trial without a card", "subscription.paymentMethodCollection");
+        }
+
+        // Before tax, which the provider adds or takes out of it. Nothing at all can only be the first charge of a subscription.
+        return (recurring is null && quote.Subtotal == 0) || Below(quote.Subtotal) || Below(quote.Recurring?.Period.Subtotal ?? 0)
+            ? Model.CheckoutErrors.NotSupportedByConnection($"take a total below {minimum} minor units", "items")
+            : null;
+
+        bool Below(long total) => total > 0 && total < minimum;
     }
 
     [GeneratedRegex(@"^items\[(?<index>\d+)\](?<rest>.*)$")]
@@ -452,7 +501,8 @@ public sealed partial class CreateCheckoutSessionHandler(
     /// <summary>What a session sells: its currency and items, the lines due now, and for subscriptions what renewals bill.</summary>
     private sealed record Sale(string Currency, List<Model.CheckoutItem> Items, List<InvoiceLineDraft> Drafts, RecurringSale? Recurring);
 
-    private sealed record RecurringSale(Domain.Catalog.PriceInterval Interval, int IntervalCount, List<InvoiceLineDraft> Lines, int? TrialDays, DateTimeOffset? TrialEnd);
+    private sealed record RecurringSale(
+        Domain.Catalog.PriceInterval Interval, int IntervalCount, List<InvoiceLineDraft> Lines, int? TrialDays, DateTimeOffset? TrialEnd, bool IsMetered);
 }
 
 public sealed class GetCheckoutSessionHandler(ITahsilDbContext context, IAuthorizer authorizer, CheckoutMapper mapper)
@@ -534,10 +584,18 @@ public sealed class ExpireCheckoutSessionHandler(IAuthorizer authorizer, Checkou
 /// payment in flight is reconciled once first (ENG-18): a success found then completes the session instead, and one
 /// that arrives later is refunded (PAY-14).
 /// </summary>
-public sealed class CheckoutExpiry(ITahsilDbContext context, IBillingLocks locks, IAuditLog audit, Payments.PaymentReconciliation reconciliation, BillingClock clock)
+public sealed class CheckoutExpiry(
+    ITahsilDbContext context,
+    IBillingLocks locks,
+    IAuditLog audit,
+    Payments.PaymentReconciliation reconciliation,
+    MerchantsOfRecord.OpenSales sales,
+    BillingClock clock)
 {
     public async Task<Result> ExpireAsync(Guid id, CancellationToken cancellationToken)
     {
+        // CHK-37: a merchant of record's own checkout may still be open in a browser.
+        await sales.CloseAsync(id, cancellationToken);
         var inFlight = await context.Payments.AsNoTracking()
             .Where(payment => payment.CheckoutSessionId == id
                 && (payment.Status == Domain.Payments.PaymentStatus.Processing || payment.Status == Domain.Payments.PaymentStatus.RequiresAction))

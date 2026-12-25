@@ -124,13 +124,22 @@ public sealed class RemovePaymentMethodHandler(ITahsilDbContext context, IAuthor
             return PaymentMethodErrors.NotFound;
         }
 
-        var now = clock.GetUtcNow();
-        if (!method.Remove(now))
+        if (Remove(method, await context.Customers.SingleAsync(row => row.Id == method.CustomerId, cancellationToken), audit, outbox, clock.GetUtcNow()))
         {
-            return Result.Success();
+            await context.SaveChangesAsync(cancellationToken);
         }
 
-        var customer = await context.Customers.SingleAsync(row => row.Id == method.CustomerId, cancellationToken);
+        return Result.Success();
+    }
+
+    /// <summary>Removes the card in the caller's unit of work; returns whether it was still there.</summary>
+    internal static bool Remove(Model.PaymentMethod method, Domain.Customers.Customer customer, IAuditLog audit, IOutbox outbox, DateTimeOffset now)
+    {
+        if (!method.Remove(now))
+        {
+            return false;
+        }
+
         if (customer.DefaultPaymentMethodId == method.Id)
         {
             customer.SetDefaultPaymentMethod(null, now);
@@ -142,8 +151,7 @@ public sealed class RemovePaymentMethodHandler(ITahsilDbContext context, IAuthor
             ["last4"] = method.Last4,
         }, customerId: method.CustomerId);
         outbox.Enqueue(new DeleteProviderToken(method.Id));
-        await context.SaveChangesAsync(cancellationToken);
-        return Result.Success();
+        return true;
     }
 }
 

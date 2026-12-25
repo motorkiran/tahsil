@@ -10,8 +10,15 @@
                 }
             </MudSelect>
             <MudTextField @bind-Value="_note" Label="Note" Lines="2" />
-            <MudText Typo="Typo.caption">
-                On the day of the payment, some providers (iyzico, Craftgate) refund only all of it, as a void; part of it can be refunded from the next day.
+            <MudText Typo="Typo.caption" id="refund-note">
+                @if (Seller is { } seller)
+                {
+                    <span>@seller sold this, makes the refund and approves it first, which can take some days. Amounts include its tax.</span>
+                }
+                else
+                {
+                    <span>On the day of the payment, some providers (iyzico, Craftgate) refund only all of it, as a void; part of it can be refunded from the next day.</span>
+                }
             </MudText>
             @if (_error is not null)
             {
@@ -37,6 +44,10 @@
 
     [Parameter, EditorRequired]
     public required PaymentResponse Payment { get; set; }
+
+    /// <summary>The merchant of record that sold what was paid, when the merchant did not.</summary>
+    [Parameter]
+    public string? Seller { get; set; }
 
     private long Refundable => Payment.Amount - Payment.AmountRefunded;
 

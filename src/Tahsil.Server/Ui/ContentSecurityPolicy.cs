@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Tahsil.Providers.Abstractions;
 
 namespace Tahsil.Server.Ui;
 
@@ -11,6 +12,9 @@ namespace Tahsil.Server.Ui;
 public sealed record CspSources
 {
     public IReadOnlyList<string> Scripts { get; init; } = [];
+
+    /// <summary>Style sheets, such as those a merchant of record's checkout loads (ADP-25).</summary>
+    public IReadOnlyList<string> Styles { get; init; } = [];
 
     public IReadOnlyList<string> Frames { get; init; } = [];
 
@@ -25,6 +29,17 @@ public sealed record CspSources
 
     /// <summary>No scripts at all, whatever the page usually runs: for a response that shows a provider's direct card form (ADP-13).</summary>
     public bool ForbidScripts { get; init; }
+
+    /// <summary>What a provider's fields on the page need (FND-42).</summary>
+    public static CspSources From(ContentSecuritySources provider) => new()
+    {
+        Scripts = provider.Scripts,
+        Styles = provider.Styles,
+        Frames = provider.Frames,
+        Connections = provider.Connections,
+        Images = provider.Images,
+        FormActions = provider.FormActions,
+    };
 }
 
 /// <summary>Implemented by page models whose page needs more than the base policy allows.</summary>
@@ -66,7 +81,7 @@ internal static class ContentSecurityPolicy
         [
             "default-src 'self'",
             $"script-src {scripts}",
-            $"style-src 'self' 'nonce-{nonce}'",
+            $"style-src {Join($"'self' 'nonce-{nonce}'", sources.Styles)}",
             $"img-src {Join("'self' data: https:", sources.Images)}",
             $"frame-src {Join("'self'", sources.Frames)}",
             $"connect-src {Join("'self'", sources.Connections)}",

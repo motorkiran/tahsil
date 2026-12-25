@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Tahsil.Application.Common;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Application.Payments;
 using Tahsil.Contracts;
 using Tahsil.Domain.Auditing;
@@ -60,6 +61,9 @@ public sealed class StartConnectionTestPaymentHandler(
 
     public static readonly Error Disabled = Error.Conflict("connection.disabled", "The connection is disabled; enable it to take a test payment.");
 
+    public static readonly Error NotForMerchantsOfRecord = Error.Conflict(
+        "connection.test_payment_not_supported", "The provider sells in its own name and takes payments only through checkout sessions; make a test sale with a checkout session instead.");
+
     public async Task<Result<ConnectionTestPayment>> HandleAsync(string idOrKey, string? currency, CancellationToken cancellationToken)
     {
         if (authorizer.Require(TahsilPermissions.ConnectionsWrite) is { IsFailure: true } denied)
@@ -75,6 +79,11 @@ public sealed class StartConnectionTestPaymentHandler(
         if (!connection.IsEnabled)
         {
             return Disabled;
+        }
+
+        if (providers.IsMerchantOfRecord(connection))
+        {
+            return NotForMerchantsOfRecord;
         }
 
         var routed = await context.RoutedCurrenciesAsync(connection.Id, cancellationToken);

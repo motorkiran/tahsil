@@ -10,7 +10,7 @@
         <MudTh>Created</MudTh>
     </HeaderContent>
     <RowTemplate>
-        <MudTd DataLabel="Number"><MudLink Href="@Link(context)">@(context.Number ?? "Draft")</MudLink></MudTd>
+        <MudTd DataLabel="Number"><MudLink Href="@Link(context)">@(context.Number ?? (context.Status == InvoiceStatus.Draft ? "Draft" : "No number yet"))</MudLink></MudTd>
         <MudTd DataLabel="Status"><InvoiceStatusChip Status="context.Status" /></MudTd>
         <MudTd DataLabel="Total">@AdminFormat.Money(context.Total, context.Currency)</MudTd>
         <MudTd DataLabel="Remaining">@AdminFormat.Money(context.AmountRemaining, context.Currency)</MudTd>

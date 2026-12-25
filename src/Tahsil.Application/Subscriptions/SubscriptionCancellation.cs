@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Tahsil.Application.Common;
 using Tahsil.Application.Coupons;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Application.Payments;
 using Tahsil.Contracts;
 using Tahsil.Domain.Auditing;
@@ -34,6 +35,7 @@ public sealed class CancelSubscriptionHandler(
     Refunds refunds,
     Attention attention,
     Redemptions redemptions,
+    ManagedRequests managed,
     SubscriptionMapper mapper,
     BillingClock clock)
 {
@@ -53,9 +55,7 @@ public sealed class CancelSubscriptionHandler(
             return cannotRefund.Error;
         }
 
-        // Kimlik's deletion of the subscriber cancels on its own (KML-23).
-        if (request.Reason is not (Contracts.CancellationReason.RequestedByCustomer or Contracts.CancellationReason.RequestedByMerchant)
-            && !(authorizer.IsSystem && request.Reason == Contracts.CancellationReason.KimlikSubscriberDeleted))
+        if (request.Reason is not (Contracts.CancellationReason.RequestedByCustomer or Contracts.CancellationReason.RequestedByMerchant))
         {
             return SubscriptionErrors.Invalid("reason", "A cancellation is requested by the customer or by the merchant.");
         }
@@ -76,6 +76,16 @@ public sealed class CancelSubscriptionHandler(
         if (request.Refund != CancellationRefund.None && !immediately)
         {
             return SubscriptionErrors.Invalid("refund", "Refunds go with cancellations that take effect now.");
+        }
+
+        if (await managed.RunsAsync(id, cancellationToken))
+        {
+            return await managed.CancelAsync(
+                id,
+                request,
+                async (canceled, at) => [.. (await RefundsAsync(canceled, request.Refund, at, cancellationToken)).Select(part => new PaymentShare(part.Payment, part.Amount))],
+                expectedVersions,
+                cancellationToken);
         }
 
         var reason = request.Reason.Map<Model.CancellationReason>();
@@ -122,13 +132,7 @@ public sealed class CancelSubscriptionHandler(
             else
             {
                 var customer = await context.Customers.AsNoTracking().SingleAsync(row => row.Id == subscription.CustomerId, cancellationToken);
-                toRefund = request.Refund switch
-                {
-                    CancellationRefund.Prorated => await ProratedRefundAsync(subscription, customer, now, cancellationToken),
-                    CancellationRefund.LastPayment => await LastPaymentRefundAsync(subscription, cancellationToken),
-                    CancellationRefund.AllPayments => await AllPaymentsRefundAsync(subscription, cancellationToken),
-                    _ => [],
-                };
+                toRefund = await RefundsAsync(subscription, request.Refund, now, cancellationToken);
                 if (subscription.Cancel(now, reason, feedback, request.Comment, now) is { IsFailure: true } refused)
                 {
                     return refused.Error;
@@ -169,7 +173,7 @@ public sealed class CancelSubscriptionHandler(
     /// The unused share of the current period (SUB-31): the credit a removal of every item would get now (MNY-30), with
     /// its tax, taken from the newest payments of the period's paid invoices and capped at what they can still refund.
     /// </summary>
-    private async Task<List<(Guid Payment, long Amount)>> ProratedRefundAsync(Subscription subscription, Customer customer, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<List<(Guid Payment, long Amount)>> ProratedRefundAsync(Subscription subscription, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (subscription.Status == Model.SubscriptionStatus.Trialing && !subscription.TrialEnded)
         {
@@ -177,6 +181,12 @@ public sealed class CancelSubscriptionHandler(
         }
 
         var period = new BillingPeriod(subscription.CurrentPeriodStart, subscription.CurrentPeriodEnd);
+        if (subscription.IsManaged)
+        {
+            return await ProratedProviderRefundAsync(subscription, period, now, cancellationToken);
+        }
+
+        var customer = await context.Customers.AsNoTracking().SingleAsync(row => row.Id == subscription.CustomerId, cancellationToken);
         var items = await lines.PricedAsync(subscription.Items.Select(item => (item.PriceId, item.Quantity)), cancellationToken);
         var credits = await lines.ProrationAsync(items, [], period, now, creditsOnly: true, customer.Locale, cancellationToken);
         if (credits.Count == 0)
@@ -191,21 +201,44 @@ public sealed class CancelSubscriptionHandler(
     }
 
     /// <summary>
+    /// The same share for a merchant of record's invoices (SUB-41), taken from their lines as the provider billed them:
+    /// its tax and discounts are not Tahsil's to compute.
+    /// </summary>
+    private async Task<List<(Guid Payment, long Amount)>> ProratedProviderRefundAsync(Subscription subscription, BillingPeriod period, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var invoices = await context.Invoices.AsNoTracking().Include(invoice => invoice.Lines)
+            .Where(invoice => invoice.SubscriptionId == subscription.Id && invoice.Status == ModelInvoices.InvoiceStatus.Paid
+                && invoice.PeriodStart >= period.Start && invoice.PeriodStart < period.End)
+            .ToListAsync(cancellationToken);
+        var unused = 0m;
+        foreach (var line in invoices.SelectMany(invoice => invoice.Lines))
+        {
+            if (line is { PeriodStart: { } start, PeriodEnd: { } end } && end > start && end > now)
+            {
+                unused += line.Total * (decimal)(end - (now > start ? now : start)).Ticks / (end - start).Ticks;
+            }
+        }
+
+        var ids = invoices.Select(invoice => invoice.Id).ToList();
+        return unused <= 0 ? [] : await TakeAsync(context.Invoices.Where(invoice => ids.Contains(invoice.Id)).Select(invoice => invoice.Id), (long)decimal.Floor(unused), cancellationToken);
+    }
+
+    private async Task<List<(Guid Payment, long Amount)>> RefundsAsync(Subscription subscription, CancellationRefund refund, DateTimeOffset now, CancellationToken cancellationToken) => refund switch
+    {
+        CancellationRefund.Prorated => await ProratedRefundAsync(subscription, now, cancellationToken),
+        CancellationRefund.LastPayment => await LastPaymentRefundAsync(subscription, cancellationToken),
+        CancellationRefund.AllPayments => await AllPaymentsRefundAsync(subscription, cancellationToken),
+        _ => [],
+    };
+
+    /// <summary>
     /// What a cancellation now would refund with <paramref name="refund"/>, without cancelling: for the choices the
     /// portal shows (PRT-8, PRT-10).
     /// </summary>
     public async Task<long> RefundPreviewAsync(Guid subscriptionId, CancellationRefund refund, CancellationToken cancellationToken)
     {
         var subscription = await context.Subscriptions.AsNoTracking().Include(row => row.Items).SingleAsync(row => row.Id == subscriptionId, cancellationToken);
-        var customer = await context.Customers.AsNoTracking().SingleAsync(row => row.Id == subscription.CustomerId, cancellationToken);
-        var taken = refund switch
-        {
-            CancellationRefund.Prorated => await ProratedRefundAsync(subscription, customer, clock.GetUtcNow(), cancellationToken),
-            CancellationRefund.LastPayment => await LastPaymentRefundAsync(subscription, cancellationToken),
-            CancellationRefund.AllPayments => await AllPaymentsRefundAsync(subscription, cancellationToken),
-            _ => [],
-        };
-        return taken.Sum(part => part.Amount);
+        return (await RefundsAsync(subscription, refund, clock.GetUtcNow(), cancellationToken)).Sum(part => part.Amount);
     }
 
     /// <summary>Every paid invoice's payments, in full (PRT-10).</summary>
@@ -292,12 +325,8 @@ public sealed class CancelSubscriptionHandler(
         var refunded = await refunds.CreateAsync(payment, amount == long.MaxValue ? null : amount, Domain.Payments.RefundReason.SubscriptionCanceled, $"Subscription {subscription.Id} canceled", cancellationToken);
         if (refunded.IsFailure)
         {
-            await attention.RaiseAsync(AttentionKind.RefundFailed, AuditSubjects.Payment, payment, subscription.CustomerId, new Dictionary<string, string>
-            {
-                ["subscriptionId"] = subscription.Id.ToString(),
-                ["amount"] = amount == long.MaxValue ? "all" : amount.ToString(CultureInfo.InvariantCulture),
-                ["code"] = refunded.Error.Code,
-            }, clock.GetUtcNow(), cancellationToken);
+            await attention.RefundRefusedAsync(
+                payment, subscription.CustomerId, amount == long.MaxValue ? null : amount, subscription.Id, refunded.Error.Code, clock.GetUtcNow(), cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
         }
     }
@@ -305,7 +334,7 @@ public sealed class CancelSubscriptionHandler(
 
 /// <summary>Takes back a scheduled cancellation before it takes effect (SUB-33).</summary>
 public sealed class ResumeSubscriptionHandler(
-    ITahsilDbContext context, IAuthorizer authorizer, IAuditLog audit, IBillingLocks locks, SubscriptionMapper mapper, BillingClock clock)
+    ITahsilDbContext context, IAuthorizer authorizer, IAuditLog audit, IBillingLocks locks, ManagedRequests managed, SubscriptionMapper mapper, BillingClock clock)
 {
     private static readonly string[] CancelAtChanged = ["cancelAt"];
 
@@ -314,6 +343,11 @@ public sealed class ResumeSubscriptionHandler(
         if (authorizer.RequireOrCustomer(TahsilPermissions.SubscriptionsWrite) is { IsFailure: true } denied)
         {
             return denied.Error;
+        }
+
+        if (await managed.RunsAsync(id, cancellationToken))
+        {
+            return await managed.KeepAsync(id, expectedVersions, cancellationToken);
         }
 
         await using var transaction = await context.BeginTransactionAsync(cancellationToken);

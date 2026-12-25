@@ -21,7 +21,7 @@ public sealed class CouponScreensTests(TahsilServerFixture server)
         await using var admin = new AdminComponents(host);
         var page = admin.Render<CouponsPage>();
 
-        page.WaitForElement("#create-coupon").Click();
+        page.Press("#create-coupon");
         admin.Fill("Key", "launch");
         admin.Fill("Name shown to customers", "Launch discount");
         admin.Fill("Percentage", "50");
@@ -51,14 +51,14 @@ public sealed class CouponScreensTests(TahsilServerFixture server)
         var page = admin.Render<CouponDetail>(parameters => parameters.Add(detail => detail.Key, "welcome"));
         page.WaitForAssertion(() => page.Find("#discount").TextContent.ShouldBe("100.00 TRY off forever"));
 
-        page.Find("#create-code").Click();
+        page.Press("#create-code");
         admin.Fill("Code", "welcome100");
         admin.Fill("Minimum subtotal", "299");
         admin.Confirm("Create");
         admin.WaitForNotification("The code was created.");
         page.WaitForAssertion(() => page.Find("#codes tbody tr").TextContent.ShouldContain("WELCOME100"));
         page.Find("#codes tbody tr").TextContent.ShouldContain("at least 299.00 TRY");
-        page.Find("button.toggle-code").Click();
+        page.Press("button.toggle-code");
 
         admin.WaitForNotification("The code was deactivated.");
         page.WaitForAssertion(() => page.Find("#codes tbody tr").TextContent.ShouldContain("Inactive"));

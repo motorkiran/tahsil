@@ -19,6 +19,13 @@ public static class InvoiceErrors
     public static readonly Error LineNotFound = Error.NotFound("invoice.line_not_found", "The invoice has no such line.");
     public static readonly Error CouponOnSubscriptionInvoice = Error.Validation(
         "invoice.invalid", "Only manual invoices take a coupon; a subscription's invoices take the subscription's discount.", "coupon");
+    /// <summary>What only the merchant of record that issued the invoice can do (INV-33).</summary>
+    public static readonly Error IssuedByProvider = Error.Conflict(
+        "invoice.issued_by_provider", "The invoice was issued by the payment provider, which sells to the customer; Tahsil only keeps a record of it and cannot change or collect it.");
+
+    /// <summary>Items that no invoice of Tahsil's would ever pick up (INV-35).</summary>
+    public static readonly Error NotSupportedByProvider = Error.Validation(
+        "invoice.not_supported_by_provider", "The payment provider bills this subscription on its own, so invoice items cannot be added to it.", "subscription");
     public static readonly Error InvalidMemo = Error.Validation("invoice.invalid", "The memo is at most 1000 characters.", "memo");
     public static readonly Error InvalidDaysUntilDue = Error.Validation("invoice.invalid", "Days until due are between 0 and 365.", "daysUntilDue");
     public static readonly Error InvalidLegalInvoice = Error.Validation(

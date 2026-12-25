@@ -37,13 +37,13 @@ public sealed class CollectionScreensTests(TahsilServerFixture server)
         await using var admin = new AdminComponents(host);
         var page = admin.Render<InvoiceDetail>(parameters => parameters.Add(detail => detail.Id, invoice));
 
-        page.WaitForElement("#record-payment").Click();
+        page.Press("#record-payment");
         admin.Fill("Amount", "50");
         admin.Fill("Reference", "EFT 4471");
         admin.Confirm("Record");
         admin.WaitForNotification("The payment was recorded.");
         page.WaitForAssertion(() => page.Find("#amount-remaining").TextContent.ShouldBe("75.00 TRY"));
-        page.Find("#send").Click();
+        page.Press("#send");
 
         admin.WaitForNotification("The invoice was emailed again.");
         var payment = await QueryAsync(host, context => context.Payments.SingleAsync(row => row.InvoiceId == invoice, CancellationToken));
@@ -89,7 +89,7 @@ public sealed class CollectionScreensTests(TahsilServerFixture server)
     {
         var box = page.FindComponents<MudBlazor.MudCheckBox<bool>>().Single(candidate => candidate.Instance.Label == label);
         await box.InvokeAsync(() => box.Instance.ValueChanged.InvokeAsync(value));
-        await page.InvokeAsync(() => page.Find("#search-button").Click());
+        page.Press("#search-button");
     }
 
     private static List<string> Numbers(IRenderedComponent<InvoicesPage> page) =>

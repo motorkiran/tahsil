@@ -23,8 +23,8 @@ public static class CheckoutErrors
     public static Error InvalidUrl(string field) => Error.Validation(
         "checkout.invalid_url", "The URL must be an absolute HTTPS URL without credentials or a fragment; plain HTTP is accepted for localhost in Test mode only.", field);
 
-    public static Error NotSupportedByConnection(string capability) => Error.Validation(
-        "checkout.not_supported_by_connection", $"The connection that serves the currency cannot {capability}.", "mode");
+    public static Error NotSupportedByConnection(string capability, string field = "mode") => Error.Validation(
+        "checkout.not_supported_by_connection", $"The connection that serves the currency cannot {capability}.", field);
 
     public static Error Invalid(string field, string message) => Error.Validation("checkout.invalid", message, field);
 }

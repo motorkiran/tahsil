@@ -12,6 +12,11 @@
     <p class="alert alert-error" role="alert" id="portal-error">@error</p>
 }
 
+@if (Model.View.Managed.Values.Select(managed => managed.Seller).FirstOrDefault(seller => seller is not null) is { } seller)
+{
+    <p class="hint" id="seller-invoices">@L["Invoices of subscriptions sold by {0} are its own. Change their details with the link in the emails with its receipts.", seller.Name]</p>
+}
+
 <form method="post" id="details-form">
     <div class="field">
         <label for="name">@L["Full name or company name"]</label>

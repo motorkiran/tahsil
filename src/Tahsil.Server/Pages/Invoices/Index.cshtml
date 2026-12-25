@@ -160,11 +160,15 @@
                 }
             </div>
         }
-        else
+        else if (Model.View.TakesCard)
         {
             <form method="post" asp-page-handler="Pay">
                 <button class="button" type="submit" id="pay">@L["Pay {0} by card", Model.Money(invoice.AmountRemaining)]</button>
             </form>
+        }
+        else if (Model.View.BankTransfer is null)
+        {
+            <p id="not-payable">@L["This invoice cannot be paid online now. Please contact {0}.", Model.Merchant.DisplayName ?? string.Empty]</p>
         }
         @if (Model.View.BankTransfer is { } bank)
         {

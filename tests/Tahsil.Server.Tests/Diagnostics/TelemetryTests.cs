@@ -9,7 +9,11 @@ public sealed class TelemetryTests
     [Fact]
     public void TheServiceVersion_IsTheReleaseVersion()
     {
-        TelemetryExtensions.ServiceVersion().ShouldBe("0.1.0");
+        var version = TelemetryExtensions.ServiceVersion();
+
+        // Of the build, whichever it is: a release sets its own, and must not fail here for it.
+        version.ShouldMatch(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$");
+        version.ShouldNotBe("0.0.0", "what it says when the build has none");
     }
 
     [Fact]

@@ -155,13 +155,13 @@
     {
         if (!await ConfirmAsync(
             "Delete this customer?",
-            "A customer without billing history is deleted. One with history is anonymized: their personal data is cleared, their invoices stay.",
+            "A customer without billing history is deleted. One with history is anonymized: their subscriptions end now without a refund, their cards are removed and their personal data is cleared. Their invoices stay, and open ones stay owed.",
             "Delete"))
         {
             return;
         }
 
-        var result = await Operations.RunAsync<DeleteCustomerHandler, Tahsil.Domain.Common.Result<CustomerResponse?>>(handler => handler.HandleAsync(Id, Aborted));
+        var result = await Operations.RunAsync<DeleteCustomerHandler, Tahsil.Domain.Common.Result<CustomerResponse?>>(handler => handler.HandleAsync(Id, voidOpenInvoices: false, Aborted));
         if (result.IsFailure)
         {
             Report(result.Error, string.Empty);

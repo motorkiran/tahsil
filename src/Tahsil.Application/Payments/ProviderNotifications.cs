@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Tahsil.Application.Common;
 using Tahsil.Application.Connections;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Domain.Auditing;
 using Tahsil.Domain.Common;
 using Tahsil.Domain.Payments;
@@ -27,7 +28,15 @@ public sealed partial class ProviderNotifications(
     private static readonly Counter<long> Received = TahsilDiagnostics.Meter.CreateCounter<long>(
         "tahsil.provider_notifications", unit: "{notification}", description: "Provider notifications received, by connection and whether they were verified.");
 
+    /// <summary>The largest notification any connection takes: a merchant of record's carry whole objects (SEC-4).</summary>
+    public const int LargestBodyBytes = 256 * 1024;
+
+    /// <summary>The largest notification of the other providers, which only name what changed.</summary>
+    public const int MaxBodyBytes = 64 * 1024;
+
     private static readonly NotificationAnswer NotFound = new(404, "text/plain", "Not found");
+
+    private static readonly NotificationAnswer TooLarge = new(413, "text/plain", "Too large");
 
     public async Task<NotificationAnswer> ReceiveAsync(Guid connectionId, IncomingNotification notification, CancellationToken cancellationToken)
     {
@@ -35,6 +44,11 @@ public sealed partial class ProviderNotifications(
         if (connection is null || providers.For(connection) is not { } call)
         {
             return NotFound;
+        }
+
+        if (notification.Body.Length > (call.Provider.Descriptor.Capabilities.MerchantOfRecord ? LargestBodyBytes : MaxBodyBytes))
+        {
+            return TooLarge;
         }
 
         var result = await call.Provider.HandleNotificationAsync(call.Context, notification, cancellationToken);
@@ -94,6 +108,9 @@ public sealed partial class ProviderNotificationProcessing(
     PaymentOutcomes payments,
     RefundOutcomes refunds,
     PaymentRequests requests,
+    ManagedInvoices managedInvoices,
+    ManagedSubscriptions managedSubscriptions,
+    ManagedRefunds managedRefunds,
     Attention attention,
     BillingClock clock,
     ILogger<ProviderNotificationProcessing> logger)
@@ -190,6 +207,18 @@ public sealed partial class ProviderNotificationProcessing(
                 }
 
                 return true;
+            case StoredUpdate.TransactionChanged when update.Transaction is { } changed:
+                return await managedInvoices.ApplyAsync(connection, changed, cancellationToken);
+            case StoredUpdate.SubscriptionChanged when update.Subscription is { } snapshot:
+                return await managedSubscriptions.ApplyAsync(connection, snapshot, cancellationToken);
+            case StoredUpdate.RefundedByProvider when update.ManagedRefund is { } refunded:
+                return await managedRefunds.ApplyAsync(connection, refunded, cancellationToken) switch
+                {
+                    ManagedRefundNews.Unknown => false,
+                    // Tried again later, when the payment's own news has arrived.
+                    ManagedRefundNews.TooEarly => throw new InvalidOperationException($"The provider refunded transaction {refunded.TransactionId} before Tahsil knows that it was paid."),
+                    _ => true,
+                };
             default:
                 // Card updates arrive with payment methods' own lifecycle.
                 return false;
@@ -214,11 +243,20 @@ public sealed partial class ProviderNotificationProcessing(
 /// <summary>One update of a stored notification, as JSON in its payload.</summary>
 internal sealed record StoredUpdate(string Kind, string? Reference, PaymentOutcome? PaymentOutcome = null, RefundOutcome? RefundOutcome = null, string? Token = null, SavedCard? Card = null)
 {
+    public const string TransactionChanged = "transaction_changed";
+    public const string SubscriptionChanged = "subscription_changed";
+    public const string RefundedByProvider = "refunded_by_provider";
     public const string Payment = "payment";
     public const string Refund = "refund";
     public const string CheckPayment = "check_payment";
     public const string CheckRefund = "check_refund";
     public const string CardUpdated = "card_updated";
+
+    public ManagedTransaction? Transaction { get; init; }
+
+    public ManagedSubscription? Subscription { get; init; }
+
+    public ManagedRefund? ManagedRefund { get; init; }
 }
 
 internal static class NotificationPayload
@@ -236,6 +274,9 @@ internal static class NotificationPayload
         NotificationUpdate.CheckPayment check => new StoredUpdate(StoredUpdate.CheckPayment, check.Reference),
         NotificationUpdate.CheckRefund check => new StoredUpdate(StoredUpdate.CheckRefund, check.Reference),
         NotificationUpdate.CardUpdated card => new StoredUpdate(StoredUpdate.CardUpdated, null, Token: card.Token, Card: card.Details),
+        NotificationUpdate.TransactionChanged changed => new StoredUpdate(StoredUpdate.TransactionChanged, null) { Transaction = changed.Transaction },
+        NotificationUpdate.SubscriptionChanged changed => new StoredUpdate(StoredUpdate.SubscriptionChanged, null) { Subscription = changed.Subscription },
+        NotificationUpdate.RefundedByProvider refunded => new StoredUpdate(StoredUpdate.RefundedByProvider, null) { ManagedRefund = refunded.Details },
         _ => throw new NotSupportedException($"Unknown notification update {update.GetType().Name}."),
     }).ToList(), Options);
 

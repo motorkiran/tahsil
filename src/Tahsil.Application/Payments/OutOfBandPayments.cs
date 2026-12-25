@@ -27,6 +27,11 @@ public sealed class OutOfBandPayments(
             return InvoiceErrors.NotFound;
         }
 
+        if (invoice.IsIssuedByProvider)
+        {
+            return InvoiceErrors.IssuedByProvider;
+        }
+
         if (invoice.Status is not (InvoiceStatus.Open or InvoiceStatus.Uncollectible) || invoice.AmountRemaining == 0)
         {
             return InvoiceErrors.NothingToPay;

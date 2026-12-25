@@ -7,7 +7,7 @@ namespace Tahsil.Infrastructure.Outbox;
 
 internal sealed class Outbox(TahsilDbContext context, OutboxMessageTypes types, BillingClock clock) : IOutbox
 {
-    public void Enqueue<TMessage>(TMessage message)
+    public void Enqueue<TMessage>(TMessage message, TimeSpan after = default)
         where TMessage : class
     {
         var now = clock.GetUtcNow();
@@ -19,7 +19,7 @@ internal sealed class Outbox(TahsilDbContext context, OutboxMessageTypes types, 
             Payload = JsonSerializer.Serialize(message, StorageJson.Options),
             OccurredAt = now,
             Status = OutboxMessageStatus.Pending,
-            NextAttemptAt = now,
+            NextAttemptAt = now + after,
         });
     }
 }

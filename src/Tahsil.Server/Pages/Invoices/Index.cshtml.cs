@@ -62,6 +62,17 @@ public sealed class IndexModel(
             return NotFound();
         }
 
+        if (Invoice.IsIssuedByProvider)
+        {
+            // The document is the provider's, and so is the page where an open one is paid (INV-33).
+            return await pages.ProviderAddressAsync(Invoice, cancellationToken) switch
+            {
+                { IsSuccess: true } address => Redirect(address.Value.AbsoluteUri),
+                { Error.Type: Domain.Common.ErrorType.NotFound } => NotFound(),
+                _ => StatusCode(StatusCodes.Status503ServiceUnavailable),
+            };
+        }
+
         JustPaid = paid;
         if (failed is not null)
         {
@@ -79,7 +90,7 @@ public sealed class IndexModel(
             return StatusCode(StatusCodes.Status429TooManyRequests);
         }
 
-        if (!await LoadAsync(token, cancellationToken) || !View.CanPay)
+        if (!await LoadAsync(token, cancellationToken) || !View.TakesCard)
         {
             return NotFound();
         }
@@ -109,15 +120,7 @@ public sealed class IndexModel(
         }
     }
 
-    public CspSources GetCspSources() => new()
-    {
-        Scripts = Sources.Scripts,
-        Frames = Sources.Frames,
-        Connections = Sources.Connections,
-        Images = Sources.Images,
-        FormActions = Sources.FormActions,
-        ForbidScripts = CardForm is not null,
-    };
+    public CspSources GetCspSources() => CspSources.From(Sources) with { ForbidScripts = CardForm is not null };
 
     private async Task<bool> LoadAsync(string token, CancellationToken cancellationToken)
     {
@@ -128,7 +131,7 @@ public sealed class IndexModel(
         }
 
         View = await pages.ViewAsync(invoice, Locale, cancellationToken);
-        if (View.CanPay)
+        if (View.TakesCard)
         {
             Sources = await HttpContext.RequestServices.GetRequiredService<ProviderSources>().ForCurrencyAsync(invoice.Currency, cancellationToken);
         }

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Tahsil.Application.Checkout;
 using Tahsil.Application.Common;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Application.Subscriptions;
 using Tahsil.Contracts;
 using Tahsil.Domain.Customers;
@@ -33,6 +34,9 @@ public sealed record PortalView(
     IReadOnlyList<PortalInvoice> Invoices,
     PortalOptions Options)
 {
+    /// <summary>Which of the customer's running subscriptions a merchant of record sold and runs (PRT-13).</summary>
+    public IReadOnlyDictionary<Guid, PortalManaged> Managed { get; init; } = new Dictionary<Guid, PortalManaged>();
+
     public bool Has(string feature) => Options.IsEnabled(feature);
 }
 
@@ -45,6 +49,8 @@ public sealed class PortalPages(
     IPageCaller caller,
     SubscriptionMapper subscriptions,
     SubscriptionPreviews previews,
+    PortalManagedSubscriptions managedSubscriptions,
+    ManagedRequests managedRequests,
     Usage.SubscriptionUsage usage,
     InvoiceLinks links,
     IOptions<PortalOptions> options,
@@ -53,6 +59,9 @@ public sealed class PortalPages(
 {
     /// <summary>How many of the customer's latest invoices the overview lists.</summary>
     public const int InvoicesShown = 12;
+
+    /// <summary>How long the overview waits for the providers that calculate renewals; the page does without them then.</summary>
+    private static readonly TimeSpan ProvidersAnswerWithin = TimeSpan.FromSeconds(5);
 
     /// <summary>The session of a page token, expired or not; none for an unknown token.</summary>
     public async Task<PortalSession?> FindAsync(string token, CancellationToken cancellationToken)
@@ -89,7 +98,7 @@ public sealed class PortalPages(
             {
                 shown.Add(new PortalSubscription(
                     responses[index],
-                    await previews.UpcomingAsync(running[index], customer, null, [], now, cancellationToken),
+                    running[index].IsManaged ? null : await previews.UpcomingAsync(running[index], customer, null, [], now, cancellationToken),
                     Usage.GetSubscriptionUsageHandler.ToResponses(running[index], await usage.CurrentAsync(running[index], cancellationToken))));
             }
         }
@@ -109,6 +118,48 @@ public sealed class PortalPages(
                 .ToListAsync(cancellationToken)
             : [];
 
-        return new PortalView(session, customer, locale, shown, cards, [.. invoices.Select(invoice => new PortalInvoice(invoice, links.UrlFor(invoice)))], portal);
+        return new PortalView(session, customer, locale, shown, cards, [.. invoices.Select(invoice => new PortalInvoice(invoice, links.UrlFor(invoice)))], portal)
+        {
+            Managed = await managedSubscriptions.OfCustomerAsync(customer.Id, cancellationToken),
+        };
+    }
+
+    /// <summary>
+    /// The overview with what the next renewals of managed subscriptions charge, which only their providers know
+    /// (SUB-44). Asked for here alone, and not for long: the portal also opens while a provider is away.
+    /// </summary>
+    public async Task<PortalView> WithManagedRenewalsAsync(PortalView view, CancellationToken cancellationToken)
+    {
+        if (view.Managed.Count == 0)
+        {
+            return view;
+        }
+
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        patience.CancelAfter(ProvidersAnswerWithin);
+        var shown = view.Subscriptions.ToList();
+        for (var index = 0; index < shown.Count; index++)
+        {
+            var id = shown[index].Subscription.Id;
+            if (!view.Managed.ContainsKey(id))
+            {
+                continue;
+            }
+
+            try
+            {
+                var subscription = await context.Subscriptions.AsNoTracking().Include(row => row.Items).SingleAsync(row => row.Id == id, cancellationToken);
+                if (await managedRequests.UpcomingAsync(subscription, patience.Token) is { IsSuccess: true, Value: { } upcoming })
+                {
+                    shown[index] = shown[index] with { Upcoming = upcoming };
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+        }
+
+        return view with { Subscriptions = shown };
     }
 }

@@ -20,7 +20,7 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("tahsil")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1536,6 +1536,10 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(24)")
                         .HasColumnName("collection_method");
 
+                    b.Property<Guid?>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1593,6 +1597,14 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("FinalizedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finalized_at");
+
+                    b.Property<string>("IssuedBy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("tahsil")
+                        .HasColumnName("issued_by");
 
                     b.Property<DateOnly?>("LegalInvoiceDate")
                         .HasColumnType("date")
@@ -1653,6 +1665,15 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("period_start");
 
+                    b.Property<string>("ProviderTransactionId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("provider_transaction_id");
+
+                    b.Property<DateTimeOffset?>("ProviderVersionAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("provider_version_at");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1704,6 +1725,10 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_invoices_finalize_at")
                         .HasFilter("status = 'draft' AND auto_advance");
 
+                    b.HasIndex("LegalInvoiceNumber")
+                        .HasDatabaseName("ix_invoices_legal_invoice_number")
+                        .HasFilter("issued_by = 'provider'");
+
                     b.HasIndex("NextPaymentAttemptAt")
                         .HasDatabaseName("ix_invoices_next_payment_attempt_at")
                         .HasFilter("status = 'open'");
@@ -1717,15 +1742,23 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_invoices_number")
                         .HasFilter("number IS NOT NULL");
 
+                    b.HasIndex("ConnectionId", "ProviderTransactionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_invoices_connection_id_provider_transaction_id")
+                        .HasFilter("issued_by = 'provider'");
+
                     b.HasIndex("CustomerId", "Id")
                         .HasDatabaseName("ix_invoices_customer_id_id");
 
                     b.HasIndex("SubscriptionId", "BillingReason", "PeriodStart")
                         .IsUnique()
                         .HasDatabaseName("ix_invoices_subscription_id_billing_reason_period_start")
-                        .HasFilter("billing_reason IN ('subscription_create', 'subscription_cycle')");
+                        .HasFilter("billing_reason IN ('subscription_create', 'subscription_cycle') AND issued_by = 'tahsil'");
 
-                    b.ToTable("invoices", "tahsil");
+                    b.ToTable("invoices", "tahsil", t =>
+                        {
+                            t.HasCheckConstraint("ck_invoices_issued_by", "(issued_by = 'provider') = (connection_id IS NOT NULL AND provider_transaction_id IS NOT NULL) AND (issued_by = 'tahsil' OR number IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Tahsil.Domain.Invoices.InvoiceLine", b =>
@@ -2254,7 +2287,7 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
 
                     b.ToTable("payments", "tahsil", t =>
                         {
-                            t.HasCheckConstraint("ck_payments_amount", "amount > 0 OR (purpose = 'setup' AND amount = 0)");
+                            t.HasCheckConstraint("ck_payments_amount", "amount > 0 OR (amount = 0 AND (purpose = 'setup' OR status = 'succeeded'))");
 
                             t.HasCheckConstraint("ck_payments_subject", "invoice_id IS NOT NULL OR checkout_session_id IS NOT NULL OR portal_session_id IS NOT NULL");
                         });
@@ -2377,6 +2410,12 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                         .HasColumnName("data")
                         .HasDefaultValueSql("'{}'::jsonb");
 
+                    b.Property<bool>("IsShared")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_shared");
+
                     b.Property<string>("Reference")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2392,7 +2431,8 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ConnectionId", "Reference")
                         .IsUnique()
-                        .HasDatabaseName("ix_provider_customers_connection_id_reference");
+                        .HasDatabaseName("ix_provider_customers_connection_id_reference")
+                        .HasFilter("NOT is_shared");
 
                     b.ToTable("provider_customers", "tahsil");
                 });
@@ -2591,6 +2631,11 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                     b.HasIndex("PaymentId", "Id")
                         .HasDatabaseName("ix_refunds_payment_id_id");
 
+                    b.HasIndex("PaymentId", "ProviderRefundId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_refunds_payment_id_provider_refund_id")
+                        .HasFilter("reason IN ('provider_decision', 'chargeback')");
+
                     b.ToTable("refunds", "tahsil", t =>
                         {
                             t.HasCheckConstraint("ck_refunds_amount", "amount > 0");
@@ -2690,6 +2735,60 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                         .HasFilter("kimlik_subscription_id IS NOT NULL");
 
                     b.ToTable("kimlik_mirrors", "tahsil");
+                });
+
+            modelBuilder.Entity("Tahsil.Domain.Subscriptions.ProviderSubscription", b =>
+                {
+                    b.Property<Guid>("SubscriptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subscription_id");
+
+                    b.Property<string>("Change")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("change");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("LastSyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_synced_at");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reference");
+
+                    b.Property<DateTimeOffset?>("SyncAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sync_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<DateTimeOffset>("VersionAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("version_at");
+
+                    b.HasKey("SubscriptionId")
+                        .HasName("pk_provider_subscriptions");
+
+                    b.HasIndex("SyncAt")
+                        .HasDatabaseName("ix_provider_subscriptions_sync_at")
+                        .HasFilter("sync_at IS NOT NULL");
+
+                    b.HasIndex("ConnectionId", "Reference")
+                        .IsUnique()
+                        .HasDatabaseName("ix_provider_subscriptions_connection_id_reference");
+
+                    b.ToTable("provider_subscriptions", "tahsil");
                 });
 
             modelBuilder.Entity("Tahsil.Domain.Subscriptions.Subscription", b =>
@@ -2795,6 +2894,10 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("latest_invoice_id");
 
+                    b.Property<Guid?>("ManagedByConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("managed_by_connection_id");
+
                     b.Property<string>("Metadata")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -2863,6 +2966,9 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                     b.HasIndex("DefaultPaymentMethodId")
                         .HasDatabaseName("ix_subscriptions_default_payment_method_id");
 
+                    b.HasIndex("ManagedByConnectionId")
+                        .HasDatabaseName("ix_subscriptions_managed_by_connection_id");
+
                     b.HasIndex("NextCycleAt")
                         .HasDatabaseName("ix_subscriptions_next_cycle_at")
                         .HasFilter("next_cycle_at IS NOT NULL");
@@ -2870,7 +2976,10 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                     b.HasIndex("CustomerId", "Id")
                         .HasDatabaseName("ix_subscriptions_customer_id_id");
 
-                    b.ToTable("subscriptions", "tahsil");
+                    b.ToTable("subscriptions", "tahsil", t =>
+                        {
+                            t.HasCheckConstraint("ck_subscriptions_managed", "managed_by_connection_id IS NULL OR (next_cycle_at IS NULL AND default_payment_method_id IS NULL AND discount_id IS NULL AND status NOT IN ('incomplete', 'incomplete_expired'))");
+                        });
                 });
 
             modelBuilder.Entity("Tahsil.Domain.Subscriptions.SubscriptionItem", b =>
@@ -3549,6 +3658,12 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Tahsil.Domain.Invoices.Invoice", b =>
                 {
+                    b.HasOne("Tahsil.Domain.Payments.ProviderConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_invoices_provider_connections_connection_id");
+
                     b.HasOne("Tahsil.Domain.Customers.Customer", null)
                         .WithMany()
                         .HasForeignKey("CustomerId")
@@ -3738,6 +3853,23 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_kimlik_mirrors_subscriptions_subscription_id");
                 });
 
+            modelBuilder.Entity("Tahsil.Domain.Subscriptions.ProviderSubscription", b =>
+                {
+                    b.HasOne("Tahsil.Domain.Payments.ProviderConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_provider_subscriptions_provider_connections_connection_id");
+
+                    b.HasOne("Tahsil.Domain.Subscriptions.Subscription", null)
+                        .WithOne()
+                        .HasForeignKey("Tahsil.Domain.Subscriptions.ProviderSubscription", "SubscriptionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_provider_subscriptions_subscriptions_subscription_id");
+                });
+
             modelBuilder.Entity("Tahsil.Domain.Subscriptions.Subscription", b =>
                 {
                     b.HasOne("Tahsil.Domain.Checkout.CheckoutSession", null)
@@ -3758,6 +3890,12 @@ namespace Tahsil.Infrastructure.Persistence.Migrations
                         .HasForeignKey("DefaultPaymentMethodId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_subscriptions_payment_methods_default_payment_method_id");
+
+                    b.HasOne("Tahsil.Domain.Payments.ProviderConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ManagedByConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_subscriptions_provider_connections_managed_by_connection_id");
                 });
 
             modelBuilder.Entity("Tahsil.Domain.Subscriptions.SubscriptionItem", b =>

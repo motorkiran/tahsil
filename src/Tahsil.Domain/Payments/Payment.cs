@@ -82,7 +82,8 @@ public sealed class Payment : AggregateRoot
 
     public Guid? PaymentMethodId { get; private set; }
 
-    public long Amount { get; private init; }
+    /// <summary>What is collected; for a merchant of record an estimate until it says what it charged (PAY-27).</summary>
+    public long Amount { get; private set; }
 
     public string Currency { get; private init; } = string.Empty;
 
@@ -210,6 +211,17 @@ public sealed class Payment : AggregateRoot
     }
 
     /// <summary>
+    /// The one payment of an invoice that a merchant of record collects on its own (PAY-28), whatever the number of its
+    /// attempts. Tahsil never asks for it, so nothing reconciles it: the provider's transactions say how it goes.
+    /// </summary>
+    public static Payment ForProvider(Guid customerId, Guid invoiceId, Guid connectionId, string transactionId, long amount, string currency, DateTimeOffset now)
+    {
+        var payment = New(customerId, invoiceId, null, connectionId, null, amount, currency, PaymentPurpose.Charge, PaymentInitiator.Merchant, false, null, Actor.System, now);
+        payment.ProviderPaymentId = transactionId;
+        return payment;
+    }
+
+    /// <summary>
     /// An automatic charge that could not be made at all, such as without a usable card (ENG-13): recorded as failed
     /// before any provider call, so dunning sees the attempt.
     /// </summary>
@@ -314,6 +326,49 @@ public sealed class Payment : AggregateRoot
         UpdatedAt = now;
     }
 
+    /// <summary>
+    /// Takes the amount a merchant of record decided (PAY-27), before the success is recorded: with the tax of the
+    /// customer's country, or nothing when the provider's credit paid it all.
+    /// </summary>
+    public void SetChargedAmount(long amount, DateTimeOffset now)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(amount);
+        if (Status == PaymentStatus.Succeeded)
+        {
+            throw new InvalidOperationException($"The payment {Id} already succeeded.");
+        }
+
+        Amount = amount;
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Another attempt of the provider's failed (PAY-28): the payment keeps the last one's reason. Returns
+    /// <see langword="false"/> for a payment that succeeded meanwhile.
+    /// </summary>
+    public bool RecordProviderAttempt(PaymentFailure failure, DateTimeOffset now)
+    {
+        if (Status == PaymentStatus.Failed)
+        {
+            Status = PaymentStatus.Processing;
+        }
+
+        if (Status != PaymentStatus.Processing)
+        {
+            return false;
+        }
+
+        Fail(failure, null, null, now);
+        return true;
+    }
+
+    /// <summary>Clears why earlier attempts failed, once the provider collected the payment after all (PAY-28).</summary>
+    public void ForgetFailure()
+    {
+        FailureCode = FailureCategory = FailureMessage = ProviderFailureCode = ProviderFailureMessage = null;
+        FailedAt = null;
+    }
+
     /// <summary>The customer's time ran out and the provider has no success for the reference.</summary>
     public void Cancel(DateTimeOffset now)
     {
@@ -326,6 +381,24 @@ public sealed class Payment : AggregateRoot
         CanceledAt = now;
         ReconcileAt = null;
         ExpiresAt = null;
+        UpdatedAt = now;
+    }
+
+    /// <summary>Adds what the provider said later about a payment, such as its fee.</summary>
+    public void KeepProviderData(IReadOnlyDictionary<string, string> data, DateTimeOffset now)
+    {
+        if (data.All(entry => ProviderData.TryGetValue(entry.Key, out var known) && known == entry.Value))
+        {
+            return;
+        }
+
+        var merged = new Dictionary<string, string>(ProviderData, StringComparer.Ordinal);
+        foreach (var (key, value) in data)
+        {
+            merged[key] = value;
+        }
+
+        ProviderData = merged;
         UpdatedAt = now;
     }
 

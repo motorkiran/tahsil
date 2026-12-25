@@ -7,11 +7,9 @@ using Microsoft.Extensions.Options;
 using Tahsil.Application.Common;
 using Tahsil.Application.Subscriptions;
 using Tahsil.Application.Webhooks;
-using Tahsil.Contracts;
 using Tahsil.Domain.Auditing;
 using KimlikSubscriber = Tahsil.Domain.Customers.KimlikSubscriber;
 using KimlikSubscriberType = Tahsil.Domain.Customers.KimlikSubscriberType;
-using SubscriptionStatus = Tahsil.Domain.Subscriptions.SubscriptionStatus;
 
 namespace Tahsil.Application.Kimlik;
 
@@ -93,7 +91,7 @@ public sealed class KimlikWebhooks(ITahsilDbContext context, IOutbox outbox, IOp
 public sealed class KimlikEvents(
     ITahsilDbContext context,
     IKimlikClient kimlik,
-    CancelSubscriptionHandler cancel,
+    CustomerSubscriptions subscriptions,
     IAuditLog audit,
     IOutbox outbox,
     IOptions<KimlikOptions> options,
@@ -137,21 +135,8 @@ public sealed class KimlikEvents(
             return;
         }
 
-        var running = await context.Subscriptions.AsNoTracking()
-            .Where(subscription => subscription.CustomerId == customer.Id
-                && subscription.Status != SubscriptionStatus.Canceled && subscription.Status != SubscriptionStatus.IncompleteExpired)
-            .Select(subscription => subscription.Id)
-            .ToListAsync(cancellationToken);
-        foreach (var id in running)
-        {
-            var canceled = await cancel.HandleAsync(
-                id, new CancelSubscriptionRequest { At = "now", Reason = CancellationReason.KimlikSubscriberDeleted, InvoiceNow = false }, null, cancellationToken);
-            if (canceled.IsFailure)
-            {
-                throw new InvalidOperationException($"Subscription {id} of a deleted Kimlik subscriber could not be canceled: {canceled.Error!.Code}.");
-            }
-        }
-
+        await using var transaction = await context.BeginTransactionAsync(cancellationToken);
+        await subscriptions.EndAllAsync(customer.Id, Domain.Subscriptions.CancellationReason.KimlikSubscriberDeleted, cancellationToken);
         customer.UnlinkKimlik(clock.GetUtcNow());
         audit.Record(
             AuditActions.CustomerUpdated,
@@ -159,6 +144,7 @@ public sealed class KimlikEvents(
             new Dictionary<string, object?> { ["changed"] = Unlinked, ["reason"] = "kimlik_subscriber_deleted" },
             customerId: customer.Id);
         await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     /// <summary>Someone changed a mirrored subscription in Kimlik: a sync restores Tahsil's state (KML-21).</summary>

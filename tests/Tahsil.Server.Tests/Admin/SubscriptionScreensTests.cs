@@ -51,7 +51,7 @@ public sealed class SubscriptionScreensTests(TahsilServerFixture server)
         await using var admin = new AdminComponents(host);
         var page = admin.Render<SubscriptionDetail>(parameters => parameters.Add(detail => detail.Id, subscription));
 
-        page.WaitForElement("#change-plan").Click();
+        page.Press("#change-plan");
         admin.Fill("Quantity", "5");
         admin.Confirm("Preview");
         admin.Dialogs.WaitForAssertion(() => admin.Dialogs.Find("#preview-due").TextContent.ShouldBe("300.00 TRY"));
@@ -60,10 +60,10 @@ public sealed class SubscriptionScreensTests(TahsilServerFixture server)
         page.WaitForAssertion(() => page.Find("#items").TextContent.ShouldContain("Team (Aylık) × 5"));
         page.Find(".invoices").TextContent.ShouldContain("paid");
 
-        page.Find("#cancel-subscription").Click();
+        page.Press("#cancel-subscription");
         admin.Confirm("Cancel the subscription");
         admin.WaitForNotification("The cancellation was scheduled.");
-        page.WaitForElement("#resume").Click();
+        page.Press("#resume");
         admin.Confirm("Resume");
         admin.WaitForNotification("The subscription was resumed.");
 
@@ -83,7 +83,7 @@ public sealed class SubscriptionScreensTests(TahsilServerFixture server)
         await using var admin = new AdminComponents(host);
         var page = admin.Render<SubscriptionDetail>(parameters => parameters.Add(detail => detail.Id, trial.Id));
 
-        page.WaitForElement("#trial-end").Click();
+        page.Press("#trial-end");
         admin.Confirm("End it now");
 
         admin.WaitForNotification("The trial ended.");

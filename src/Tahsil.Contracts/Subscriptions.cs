@@ -41,6 +41,12 @@ public enum CancellationReason
     KimlikSubscriberDeleted,
     IncompleteExpired,
     TrialWithoutPaymentMethod,
+
+    /// <summary>
+    /// Ended at the merchant of record that runs it, by the customer there or in the provider's dashboard: the provider
+    /// does not say which.
+    /// </summary>
+    CanceledAtProvider,
 }
 
 public enum CancellationFeedback
@@ -291,6 +297,12 @@ public sealed record ScheduledChangeItemResponse(SubscriptionPriceResponse Price
 
 public sealed record ScheduledChangeResponse(IReadOnlyList<ScheduledChangeItemResponse> Items, DateTimeOffset EffectiveAt);
 
+/// <summary>The merchant of record that renews a subscription and collects for it.</summary>
+/// <param name="Connection">The provider connection's key.</param>
+/// <param name="Provider">The provider, such as <c>paddle</c>.</param>
+/// <param name="Reference">The subscription's ID there.</param>
+public sealed record ManagedByResponse(string Connection, string Provider, string Reference);
+
 public sealed record SubscriptionResponse
 {
     public required Guid Id { get; init; }
@@ -298,6 +310,9 @@ public sealed record SubscriptionResponse
     public required Guid CustomerId { get; init; }
 
     public required SubscriptionStatus Status { get; init; }
+
+    /// <summary>The merchant of record that runs it; <c>null</c> when Tahsil does.</summary>
+    public required ManagedByResponse? ManagedBy { get; init; }
 
     public required string Currency { get; init; }
 

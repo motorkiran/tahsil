@@ -82,7 +82,7 @@ public sealed class BillingScreensTests(TahsilServerFixture server)
         await using var admin = new AdminComponents(host);
         var page = admin.Render<ConnectionsPage>();
 
-        page.WaitForElement("#create-connection").Click();
+        page.Press("#create-connection");
         admin.Dialogs.WaitForAssertion(() => admin.Dialogs.FindComponents<MudBlazor.MudSelectItem<string>>().ShouldNotBeEmpty());
         var provider = admin.Dialogs.FindComponents<MudBlazor.MudSelect<string>>().First(select => select.Instance.Label == "Provider");
         await provider.InvokeAsync(() => provider.Instance.ValueChanged.InvokeAsync(Application.Connections.ProviderRegistry.Simulator));
@@ -93,7 +93,7 @@ public sealed class BillingScreensTests(TahsilServerFixture server)
         admin.WaitForNotification("The connection was created.");
         admin.WaitForNotification("simulator-two works.");
         page.WaitForAssertion(() => page.FindAll("#connections tbody tr").Single(row => row.TextContent.Contains("simulator-two")).TextContent.ShouldContain("succeeded"));
-        page.FindAll("#connections tbody tr").Single(row => row.TextContent.Contains("simulator-two")).QuerySelector("button.toggle")!.Click();
+        page.Press(() => page.FindAll("#connections tbody tr").Single(row => row.TextContent.Contains("simulator-two")).QuerySelector("button.toggle")!);
         admin.Confirm("Disable");
 
         admin.WaitForNotification("The connection was disabled.");
@@ -112,26 +112,26 @@ public sealed class BillingScreensTests(TahsilServerFixture server)
         await using var admin = new AdminComponents(host);
         var detail = admin.Render<CustomerDetail>(parameters => parameters.Add(page => page.Id, customer));
 
-        detail.WaitForElement("#add-test-card").Click();
+        detail.Press("#add-test-card");
         admin.Confirm("Save");
         admin.WaitForNotification("The test card was saved.");
         detail.WaitForAssertion(() => detail.Find("#payment-methods").TextContent.ShouldContain("4242"));
-        detail.Find("#create-invoice").Click();
+        detail.Press("#create-invoice");
         admin.Confirm("Create");
         admin.WaitForNotification("The draft was created.");
         var invoiceId = await QueryAsync(host, context => context.Invoices.Where(invoice => invoice.CustomerId == customer).Select(invoice => invoice.Id).SingleAsync(CancellationToken));
 
         var invoicePage = admin.Render<InvoiceDetail>(parameters => parameters.Add(page => page.Id, invoiceId));
-        invoicePage.WaitForElement("#add-line").Click();
+        invoicePage.Press("#add-line");
         admin.Fill("Description", "Consulting");
         admin.Fill("Unit amount", "125");
         admin.Confirm("Add");
         admin.WaitForNotification("The line was added.");
         invoicePage.WaitForAssertion(() => invoicePage.Find("#lines").TextContent.ShouldContain("Consulting"));
-        invoicePage.Find("#finalize").Click();
+        invoicePage.Press("#finalize");
         admin.Confirm("Finalize");
         admin.WaitForNotification("The invoice was finalized.");
-        invoicePage.WaitForElement("#pay").Click();
+        invoicePage.Press("#pay");
         admin.Confirm("Charge");
 
         admin.WaitForNotification("The payment succeeded.");
@@ -154,7 +154,7 @@ public sealed class BillingScreensTests(TahsilServerFixture server)
         await using var admin = new AdminComponents(host);
         var page = admin.Render<PaymentDetail>(parameters => parameters.Add(detail => detail.Id, payment.Id));
 
-        page.WaitForElement("#refund").Click();
+        page.Press("#refund");
         admin.Fill("Amount", "25");
         admin.Fill("Note", "Partial goodwill refund");
         admin.Confirm("Refund");
@@ -190,7 +190,7 @@ public sealed class BillingScreensTests(TahsilServerFixture server)
         attention.WaitForAssertion(() => attention.Find("#attention-items").TextContent.ShouldContain("reconciliation_overdue"));
 
         var page = admin.Render<PaymentDetail>(parameters => parameters.Add(detail => detail.Id, uncertain.Id));
-        page.WaitForElement("#resolve-payment").Click();
+        page.Press("#resolve-payment");
         admin.Fill("Provider payment ID", "sim_pay_seen_in_dashboard");
         admin.Fill("Evidence", "Captured in the provider's dashboard");
         admin.Confirm("Resolve");
@@ -219,7 +219,7 @@ public sealed class BillingScreensTests(TahsilServerFixture server)
         await using var admin = new AdminComponents(host);
         var page = admin.Render<Attention>();
 
-        page.WaitForElement("button.resolve").Click();
+        page.Press("button.resolve");
         admin.Fill("Resolution", "Refunded the difference at the provider");
         admin.Confirm("Resolve");
 
@@ -240,7 +240,7 @@ public sealed class BillingScreensTests(TahsilServerFixture server)
         await using var admin = new AdminComponents(host);
         var list = admin.Render<WebhooksPage>();
 
-        list.WaitForElement("#create-endpoint").Click();
+        list.Press("#create-endpoint");
         admin.Fill("URL", "https://hooks.example.com/tahsil");
         admin.Confirm("Add");
 
@@ -248,7 +248,7 @@ public sealed class BillingScreensTests(TahsilServerFixture server)
         admin.Dialogs.WaitForAssertion(() => admin.Dialogs.Find(".secret input").GetAttribute("value")!.ShouldStartWith("whsec_"));
         var endpoint = await QueryAsync(host, context => context.WebhookEndpoints.SingleAsync(CancellationToken));
         var detail = admin.Render<WebhookEndpointDetail>(parameters => parameters.Add(page => page.Id, endpoint.Id));
-        detail.WaitForElement("#send-test").Click();
+        detail.Press("#send-test");
         admin.WaitForNotification("A test event is on its way.");
         detail.WaitForAssertion(() => detail.Find("#deliveries").TextContent.ShouldContain("webhook.test"));
         await AuditedByAsync(host, admin, "webhook_endpoint.created");
@@ -266,15 +266,15 @@ public sealed class BillingScreensTests(TahsilServerFixture server)
         await using var admin = new AdminComponents(host);
         var page = admin.Render<TestMode>();
 
-        page.WaitForElement("input#advance-by").Change("P1D");
-        page.Find("#advance").Click();
+        page.Enter("input#advance-by", "P1D");
+        page.Press("#advance");
         admin.WaitForNotification("Time travel is done.");
         page.WaitForAssertion(() => page.Find("#time-travel-summary").TextContent.ShouldContain("Steps"));
         page.Find("#billing-now").TextContent.ShouldContain("1 days");
-        page.Find("input#payment-method-id").Change(saved.PaymentMethodId!.Value.ToString());
+        page.Enter("input#payment-method-id", saved.PaymentMethodId!.Value.ToString());
         var behavior = page.FindComponents<MudBlazor.MudSelect<string>>().Single(select => select.Instance.Label == "Behavior");
         await behavior.InvokeAsync(() => behavior.Instance.ValueChanged.InvokeAsync("insufficient_funds"));
-        page.Find("#set-behavior").Click();
+        page.Press("#set-behavior");
 
         admin.WaitForNotification("The card now answers insufficient_funds.");
         var invoice = await FinalizedInvoiceAsync(client, customer);

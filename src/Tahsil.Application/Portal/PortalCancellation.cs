@@ -87,17 +87,22 @@ public sealed class PortalCancellation(
         var trial = subscription is { Status: SubscriptionStatus.Trialing, TrialEnded: false };
         var periodEnd = trial ? subscription.TrialEnd!.Value : subscription.CurrentPeriodEnd;
         var date = Formatting.Date(periodEnd, billing.Value.Zone, culture);
-
-        var choices = new List<CancelChoice>
+        var atPeriodEnd = new CancelChoice(CancelKind.PeriodEnd, (trial, turkish) switch
         {
-            new(CancelKind.PeriodEnd, (trial, turkish) switch
-            {
-                (true, true) => $"Deneme süremin sonunda ({date})",
-                (true, false) => $"At the end of my trial ({date})",
-                (false, true) => $"Dönemin sonunda ({date})",
-                _ => $"At the end of the period ({date})",
-            }, 0, periodEnd),
-        };
+            (true, true) => $"Deneme süremin sonunda ({date})",
+            (true, false) => $"At the end of my trial ({date})",
+            (false, true) => $"Dönemin sonunda ({date})",
+            _ => $"At the end of the period ({date})",
+        }, 0, periodEnd);
+        var plan = await SubscriptionCanceledComposer.PlanAsync(lines, subscription.Items.Select(item => (item.PriceId, item.Quantity)), cancellationToken);
+        if (subscription.IsManaged)
+        {
+            // Its seller decides about refunds and withdrawals (PRT-13), so there is one way. What is overdue ends at once.
+            return new CancelChoices(
+                subscription, plan, [subscription.Status == SubscriptionStatus.PastDue ? new CancelChoice(CancelKind.Now, turkish ? "Hemen" : "Now", 0, now) : atPeriodEnd], RetentionOffer: null);
+        }
+
+        var choices = new List<CancelChoice> { atPeriodEnd };
 
         var individual = customer.Type == CustomerType.Individual;
         if (individual || options.CompanyCancellation == "both")
@@ -124,11 +129,7 @@ public sealed class PortalCancellation(
                 now));
         }
 
-        return new CancelChoices(
-            subscription,
-            await SubscriptionCanceledComposer.PlanAsync(lines, subscription.Items.Select(item => (item.PriceId, item.Quantity)), cancellationToken),
-            choices,
-            await RetentionOfferAsync(subscription, locale, cancellationToken));
+        return new CancelChoices(subscription, plan, choices, await RetentionOfferAsync(subscription, locale, cancellationToken));
     }
 
     /// <summary>Ends the subscription as chosen (PRT-8 to PRT-10): recorded as shown, confirmed by email, refunded as stated.</summary>

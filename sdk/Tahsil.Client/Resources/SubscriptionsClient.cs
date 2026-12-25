@@ -49,6 +49,10 @@ public sealed class SubscriptionsClient
     public Task<SubscriptionResponse> ResumeAsync(Guid id, RequestOptions? options = null, CancellationToken cancellationToken = default) =>
         _http.SendAsync<SubscriptionResponse>(HttpMethod.Post, $"subscriptions/{id}/resume", null, options, cancellationToken);
 
+    /// <summary>Read a subscription from the provider that runs it. For subscriptions with <c>managedBy</c>, which a merchant of record runs: reads their state and new payments from the provider now. Tahsil does this by itself, from the provider's notifications and at regular intervals.</summary>
+    public Task<SubscriptionResponse> SyncAsync(Guid id, RequestOptions? options = null, CancellationToken cancellationToken = default) =>
+        _http.SendAsync<SubscriptionResponse>(HttpMethod.Post, $"subscriptions/{id}/sync", null, options, cancellationToken);
+
     /// <summary>Remove a subscription's discount. Invoices created afterwards are not discounted; a draft still open drops the discount when it is finalized. The same as <c>PATCH</c> with <c>coupon: null</c>.</summary>
     public Task<SubscriptionResponse> RemoveDiscountAsync(Guid id, RequestOptions? options = null, CancellationToken cancellationToken = default) =>
         _http.SendAsync<SubscriptionResponse>(HttpMethod.Delete, $"subscriptions/{id}/discount", null, options, cancellationToken);

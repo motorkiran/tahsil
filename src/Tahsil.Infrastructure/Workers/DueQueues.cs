@@ -7,8 +7,8 @@ namespace Tahsil.Infrastructure.Workers;
 internal sealed record QueueDue(string Queue, DateTimeOffset? Due);
 
 /// <summary>
-/// Every column that makes an item due for a worker, with the oldest due time in each: what time travel steps through,
-/// and how far behind the workers are (ENG §11).
+/// Every column that makes an item due for a worker, with the oldest due time in each: how far behind the workers are
+/// (ENG §11), and what time travel steps through.
 /// </summary>
 internal static class DueQueues
 {
@@ -29,4 +29,8 @@ internal static class DueQueues
             UNION ALL SELECT 'payment-method-expiry', min(expires_at) FROM tahsil.payment_methods WHERE status = 'active'
             UNION ALL SELECT 'checkout-expiry', min(expires_at) FROM tahsil.checkout_sessions WHERE status = 'open'
             """).ToListAsync(cancellationToken);
+
+    /// <summary>The queues that are due in real time instead of by the billing clock (ENG-28), which time travel leaves alone.</summary>
+    public static async Task<List<QueueDue>> OldestInRealTimeAsync(TahsilDbContext context, CancellationToken cancellationToken) =>
+        await context.Database.SqlQuery<QueueDue>($"SELECT 'provider-sync' AS queue, min(sync_at) AS due FROM tahsil.provider_subscriptions").ToListAsync(cancellationToken);
 }

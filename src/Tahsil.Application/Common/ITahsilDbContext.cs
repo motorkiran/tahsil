@@ -34,6 +34,8 @@ public interface ITahsilDbContext
 
     DbSet<Domain.Subscriptions.KimlikMirror> KimlikMirrors { get; }
 
+    DbSet<Domain.Subscriptions.ProviderSubscription> ProviderSubscriptions { get; }
+
     DbSet<Customer> Customers { get; }
 
     DbSet<ProviderConnection> ProviderConnections { get; }

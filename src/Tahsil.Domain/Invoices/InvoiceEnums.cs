@@ -19,6 +19,15 @@ public enum BillingReason
     Manual,
 }
 
+/// <summary>Who issued an invoice, and so who may ask the customer to pay it (INV-29).</summary>
+public enum InvoiceIssuer
+{
+    Tahsil,
+
+    /// <summary>A merchant of record, which is the seller; Tahsil keeps a record of its invoice.</summary>
+    Provider,
+}
+
 public enum CollectionMethod
 {
     ChargeAutomatically,

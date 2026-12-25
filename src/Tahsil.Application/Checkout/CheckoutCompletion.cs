@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Tahsil.Application.Common;
 using Tahsil.Application.Coupons;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Application.Payments;
 using Tahsil.Application.Subscriptions;
 using Tahsil.Domain.Auditing;
@@ -14,6 +15,8 @@ using Tahsil.Domain.Invoices;
 using Tahsil.Domain.Money;
 using Tahsil.Domain.Payments;
 using Tahsil.Domain.Subscriptions;
+using Tahsil.Providers.Abstractions;
+using PaymentPurpose = Tahsil.Domain.Payments.PaymentPurpose;
 
 namespace Tahsil.Application.Checkout;
 
@@ -22,7 +25,7 @@ namespace Tahsil.Application.Checkout;
 /// whichever path brings the success (return, notification, reconciliation) completes it once: a paid invoice of the
 /// quote's lines for <c>payment</c>, the subscription with its paid first invoice for <c>subscription</c>, the saved
 /// card for <c>setup</c>, then <c>checkout.completed</c>. A trial without a card completes when the form is submitted
-/// (CHK-25).
+/// (CHK-25). What a merchant of record sold is recorded as the provider says it is (CHK-36).
 /// </summary>
 public sealed class CheckoutCompletion(
     ITahsilDbContext context,
@@ -37,11 +40,13 @@ public sealed class CheckoutCompletion(
     IOutbox outbox,
     Attention attention,
     Kimlik.KimlikPlanRule kimlikPlans,
+    ManagedSubscriptions managedSubscriptions,
+    ManagedInvoices managedInvoices,
     IOptions<BillingOptions> billing,
     IOptions<SubscriptionOptions> subscriptions)
 {
     /// <summary>Called with the payment and its lock held, after the payment succeeded and its card was saved.</summary>
-    public async Task CompleteAsync(Payment payment, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task CompleteAsync(Payment payment, PaymentOutcome outcome, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var sessionId = payment.CheckoutSessionId ?? throw new ArgumentException("The payment is not a checkout's.", nameof(payment));
         await locks.LockCheckoutSessionAsync(sessionId, cancellationToken);
@@ -49,7 +54,7 @@ public sealed class CheckoutCompletion(
         if (session.Status != CheckoutStatus.Open)
         {
             // A verification charge goes back anyway (ADP-15).
-            if (session.PaymentId != payment.Id && payment is { Purpose: PaymentPurpose.Charge, Amount: > 0 })
+            if (session.PaymentId != payment.Id && (payment is { Purpose: PaymentPurpose.Charge, Amount: > 0 } || outcome.Transaction is not null))
             {
                 // PAY-14: the session expired or another attempt completed it; nothing needs this money.
                 await attention.RaiseAsync(AttentionKind.LateSuccess, AuditSubjects.Payment, payment.Id, payment.CustomerId, new Dictionary<string, string>
@@ -57,33 +62,41 @@ public sealed class CheckoutCompletion(
                     ["checkoutSessionId"] = session.Id.ToString(),
                     ["sessionStatus"] = session.Status.ToString(),
                 }, now, cancellationToken);
-                outbox.Enqueue(new RefundLateSuccess(payment.Id));
+                GiveBack(payment, outcome, now);
             }
 
             return;
         }
 
-        if (payment.Purpose == PaymentPurpose.Setup && payment.PaymentMethodId is null)
+        if (payment.Purpose == PaymentPurpose.Setup && payment.PaymentMethodId is null && outcome.Transaction is null)
         {
             // CHK-24: the provider saved no card; the session stays open for another try.
             return;
         }
 
         var customer = await context.Customers.AsNoTracking().SingleAsync(row => row.Id == payment.CustomerId, cancellationToken);
-        if (await KimlikConflictAsync(session, customer, cancellationToken) is not null)
+        var obstacle = customer.IsAnonymized ? "customer_deleted" : await KimlikConflictAsync(session, customer, cancellationToken) is not null ? "kimlik_plan_conflict" : null;
+        if (obstacle is not null)
         {
-            // CHK-4: another subscription with a Kimlik plan began after the form was submitted, such as in a second
-            // tab; this one is not created, and nothing needs the money. The page says so.
+            // The customer was deleted while they paid (CUS-8), or another subscription with a Kimlik plan began after the
+            // form was submitted, such as in a second tab (CHK-4), which the page says. Nothing is created, and nothing
+            // needs the money.
             await attention.RaiseAsync(AttentionKind.LateSuccess, AuditSubjects.Payment, payment.Id, payment.CustomerId, new Dictionary<string, string>
             {
                 ["checkoutSessionId"] = session.Id.ToString(),
-                ["reason"] = "kimlik_plan_conflict",
+                ["reason"] = obstacle,
             }, now, cancellationToken);
-            if (payment is { Purpose: PaymentPurpose.Charge, Amount: > 0 })
+            if (payment is { Purpose: PaymentPurpose.Charge, Amount: > 0 } || outcome.Transaction is not null)
             {
-                outbox.Enqueue(new RefundLateSuccess(payment.Id));
+                GiveBack(payment, outcome, now);
             }
 
+            return;
+        }
+
+        if (outcome.Transaction is { } sold)
+        {
+            await CompleteSaleAsync(session, payment, sold, outcome.Subscription, now, cancellationToken);
             return;
         }
 
@@ -100,6 +113,40 @@ public sealed class CheckoutCompletion(
         }
 
         Finish(session, payment.Id, invoiceId, payment.PaymentMethodId, subscriptionId, now);
+        outbox.Enqueue(new Notifications.SendOrderConfirmation(session.Id));
+    }
+
+    /// <summary>
+    /// What a merchant of record sold (CHK-36): its transaction as the invoice, and the subscription it started and runs
+    /// from now on. The provider confirms the order to the customer itself (NTF-16).
+    /// </summary>
+    private async Task CompleteSaleAsync(
+        CheckoutSession session, Payment payment, ManagedTransaction sold, ManagedSubscription? started, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var connection = await context.ProviderConnections.AsNoTracking().SingleAsync(row => row.Id == payment.ConnectionId, cancellationToken);
+        Subscription? subscription = null;
+        if (session.Mode == CheckoutMode.Subscription)
+        {
+            var snapshot = started ?? throw new InvalidOperationException($"Transaction {sold.Id} of checkout session {session.Id} started no subscription.");
+            subscription = await managedSubscriptions.CreateAsync(session, payment.CustomerId, connection, snapshot, now, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        var invoiceId = await managedInvoices.SellAsync(session, payment, connection, sold, subscription, now, cancellationToken);
+        Finish(session, payment.Id, invoiceId, null, subscription?.Id, now);
+    }
+
+    /// <summary>Nothing needs the money (PAY-14); a subscription that came with it is ended at the provider first (PAY-32).</summary>
+    private void GiveBack(Payment payment, PaymentOutcome outcome, DateTimeOffset now)
+    {
+        if (outcome.Transaction is null)
+        {
+            outbox.Enqueue(new RefundLateSuccess(payment.Id));
+        }
+        else
+        {
+            outbox.Enqueue(new CancelAndRefund(payment.Id, outcome.Subscription?.Id, RefundReason.LateSuccess, now));
+        }
     }
 
     /// <summary>
@@ -110,6 +157,7 @@ public sealed class CheckoutCompletion(
     {
         var (subscriptionId, _) = await SubscribeAsync(session, customerId, null, now, cancellationToken);
         Finish(session, null, null, null, subscriptionId, now);
+        outbox.Enqueue(new Notifications.SendOrderConfirmation(session.Id));
         return subscriptionId;
     }
 
@@ -132,7 +180,6 @@ public sealed class CheckoutCompletion(
     private void Finish(CheckoutSession session, Guid? paymentId, Guid? invoiceId, Guid? paymentMethodId, Guid? subscriptionId, DateTimeOffset now)
     {
         session.Complete(paymentId, invoiceId, paymentMethodId, subscriptionId, now);
-        outbox.Enqueue(new Notifications.SendOrderConfirmation(session.Id));
         audit.Record(
             AuditActions.CheckoutCompleted,
             AuditSubject.Of(AuditSubjects.CheckoutSession, session.Id),

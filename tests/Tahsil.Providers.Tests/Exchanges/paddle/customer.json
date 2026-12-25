@@ -1,0 +1,190 @@
+{
+ "source": "Changing the email address and the name of a customer: one made for the Tahsil customer, one whose new address another customer has, one Paddle had before, and one made for another Tahsil customer. Built from the examples in Paddle's API reference (developer.paddle.com, read on 2026-12-25), not yet recorded from a sandbox.",
+ "exchanges": [
+  {
+   "request": {
+    "method": "GET",
+    "path": "/customers/ctm_01hv8wt8nffez4p2t6typn4a5j",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "status": "active",
+      "custom_data": {
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+      },
+      "name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "marketing_consent": false,
+      "locale": "en",
+      "created_at": "2026-12-25T09:00:00Z",
+      "updated_at": "2026-12-25T09:00:00Z"
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "PATCH",
+    "path": "/customers/ctm_01hv8wt8nffez4p2t6typn4a5j",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    },
+    "json": {
+     "email": "ada@example.com",
+     "name": "Ada Lovelace"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "status": "active",
+      "custom_data": {
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+      },
+      "name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "marketing_consent": false,
+      "locale": "en",
+      "created_at": "2026-12-25T09:00:00Z",
+      "updated_at": "2026-12-25T09:00:00Z"
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/customers/ctm_01hv8wt8nffez4p2t6typn4a5j",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "status": "active",
+      "custom_data": {
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+      },
+      "name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "marketing_consent": false,
+      "locale": "en",
+      "created_at": "2026-12-25T09:00:00Z",
+      "updated_at": "2026-12-25T09:00:00Z"
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "PATCH",
+    "path": "/customers/ctm_01hv8wt8nffez4p2t6typn4a5j",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    },
+    "json": {
+     "email": "ada@example.com",
+     "name": "Ada Lovelace"
+    }
+   },
+   "response": {
+    "status": 409,
+    "json": {
+     "error": {
+      "type": "request_error",
+      "code": "customer_already_exists",
+      "detail": "customer email conflicts with customer of id ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "documentation_url": "https://developer.paddle.com/errors"
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/customers/ctm_01hv8wt8nffez4p2t6typn4a5j",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "status": "active",
+      "custom_data": null,
+      "name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "marketing_consent": false,
+      "locale": "en",
+      "created_at": "2026-12-25T09:00:00Z",
+      "updated_at": "2026-12-25T09:00:00Z"
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/customers/ctm_01hv8wt8nffez4p2t6typn4a5j",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "status": "active",
+      "custom_data": {
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c2"
+      },
+      "name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "marketing_consent": false,
+      "locale": "en",
+      "created_at": "2026-12-25T09:00:00Z",
+      "updated_at": "2026-12-25T09:00:00Z"
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  }
+ ]
+}

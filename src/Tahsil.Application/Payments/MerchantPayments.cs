@@ -171,6 +171,11 @@ public sealed class MerchantPayments(
             return InvoiceErrors.NotFound;
         }
 
+        if (invoice.IsIssuedByProvider)
+        {
+            return InvoiceErrors.IssuedByProvider;
+        }
+
         if (!invoice.NeedsPayment(invoice.AmountRemaining))
         {
             return InvoiceErrors.NothingToPay;

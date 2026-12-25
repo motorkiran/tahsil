@@ -26,7 +26,11 @@ namespace Tahsil.Application.Portal;
 /// <param name="Amount">What a period costs the customer, tax included.</param>
 /// <param name="IsCurrent">Whether the subscription has it now.</param>
 /// <param name="AmountExcludingTax">For a price that tax is added to, its amount without the tax (CAT-15).</param>
-public sealed record PlanOffer(Guid PriceId, string Name, string Recurrence, long Amount, bool IsCurrent, long? AmountExcludingTax = null);
+public sealed record PlanOffer(Guid PriceId, string Name, string Recurrence, long Amount, bool IsCurrent, long? AmountExcludingTax = null)
+{
+    /// <summary>Whether a merchant of record adds its tax to the amount, by the customer's country (PRT-13).</summary>
+    public bool TaxIsAdded { get; init; }
+}
 
 /// <summary>What a customer may change a subscription to: the prices on offer, the quantities allowed, and whether a code may be entered.</summary>
 public sealed record PlanChoices(Subscription Subscription, int Quantity, IReadOnlyList<PlanOffer> Offers, int MinimumQuantity, int MaximumQuantity, bool TakesCodes)
@@ -125,9 +129,12 @@ public sealed class PortalPlans(
                 price.Id,
                 PriceDisplay.Name(spec.Product.Name, price.Name),
                 PriceDisplay.Recurrence(price.Interval.Value.Map<PriceInterval>(), price.IntervalCount.Value, locale),
-                unit.Total,
+                subscription.IsManaged ? unit.Subtotal : unit.Total,
                 price.Id == item.PriceId,
-                unit.Lines.Any(line => line is { TaxInclusive: false, TaxAmount: not 0 }) ? unit.TotalExcludingTax : null));
+                !subscription.IsManaged && unit.Lines.Any(line => line is { TaxInclusive: false, TaxAmount: not 0 }) ? unit.TotalExcludingTax : null)
+            {
+                TaxIsAdded = subscription.IsManaged && unit.Lines.Any(line => line.TaxInclusive != true),
+            });
         }
 
         // The quantity they have stays possible, whatever the limits say now.
@@ -137,7 +144,7 @@ public sealed class PortalPlans(
             offers,
             Math.Min(options.QuantityLimits.Minimum, quantity),
             Math.Max(options.QuantityLimits.Maximum, quantity),
-            options.IsEnabled(PortalFeatures.PromotionCodes));
+            options.IsEnabled(PortalFeatures.PromotionCodes) && !subscription.IsManaged);
     }
 
     /// <summary>
@@ -179,8 +186,7 @@ public sealed class PortalPlans(
         }
 
         var (quote, request) = planned.Value;
-
-        // Saved with the change, in its transaction, and confirmed by email (NTF §1).
+        var managed = await context.Subscriptions.AnyAsync(row => row.Id == subscriptionId && row.ManagedByConnectionId != null, cancellationToken);
         var confirmed = ConsentRecord.ForPortal(
             session.CustomerId,
             Domain.Customers.ConsentType.PlanChange,
@@ -205,11 +211,29 @@ public sealed class PortalPlans(
             userAgent,
             clock.GetUtcNow());
         context.ConsentRecords.Add(confirmed);
-        Notifications.CustomerEmails.Enqueue(outbox, Notifications.EmailTypes.SubscriptionUpdated, confirmed.Id, confirmed.Id.ToString());
+        void ConfirmByEmail() => Notifications.CustomerEmails.Enqueue(outbox, Notifications.EmailTypes.SubscriptionUpdated, confirmed.Id, confirmed.Id.ToString());
+        if (managed)
+        {
+            // What the customer confirmed is kept whatever the provider answers.
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        else
+        {
+            // Saved with the change, in its transaction, and confirmed by email (NTF §1).
+            ConfirmByEmail();
+        }
+
         var changed = await updates.HandleAsync(subscriptionId, request, null, cancellationToken);
         if (changed.IsFailure)
         {
             return changed.Error;
+        }
+
+        if (managed)
+        {
+            // The provider made it, and may have refused: only now is there something to confirm (PRT-13).
+            ConfirmByEmail();
+            await context.SaveChangesAsync(cancellationToken);
         }
 
         var invoice = quote.Now ? changed.Value.Value.LatestInvoice : null;

@@ -39,6 +39,8 @@ public sealed class TahsilDbContext(DbContextOptions<TahsilDbContext> options)
 
     public DbSet<Domain.Subscriptions.KimlikMirror> KimlikMirrors => Set<Domain.Subscriptions.KimlikMirror>();
 
+    public DbSet<Domain.Subscriptions.ProviderSubscription> ProviderSubscriptions => Set<Domain.Subscriptions.ProviderSubscription>();
+
     public DbSet<Product> Products => Set<Product>();
 
     public DbSet<Price> Prices => Set<Price>();

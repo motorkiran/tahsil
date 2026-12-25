@@ -34,6 +34,30 @@ public enum AttentionKind
 
     /// <summary>A subscription has not synced to Kimlik for a day (KML-20).</summary>
     KimlikSyncFailing,
+
+    /// <summary>A merchant of record sold something else than was offered; the money goes back (PAY-29).</summary>
+    SaleChanged,
+
+    /// <summary>A customer's bank took a payment back from a merchant of record (PAY-30).</summary>
+    Chargeback,
+
+    /// <summary>A merchant of record won a chargeback; the refund it made stays recorded (PAY-30).</summary>
+    ChargebackReversed,
+
+    /// <summary>A merchant of record paused a subscription, which Tahsil shows as past due (SUB-39).</summary>
+    SubscriptionPausedAtProvider,
+
+    /// <summary>A merchant of record bills a subscription for something that is no price of Tahsil's (SUB-39).</summary>
+    ProviderItemsUnknown,
+
+    /// <summary>A subscription's period ended days ago and its merchant of record told nothing (ENG-26).</summary>
+    ProviderSyncOverdue,
+
+    /// <summary>A subscription that ended in Tahsil could not be canceled at its merchant of record, which may charge it again (SUB-48).</summary>
+    ProviderCancelFailed,
+
+    /// <summary>The customer's new email or name could not be given to a merchant of record (CUS-22).</summary>
+    ProviderCustomerConflict,
 }
 
 /// <summary>Something an operator must look at and resolve, such as an amount mismatch; one open item per kind and subject.</summary>

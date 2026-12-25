@@ -88,6 +88,8 @@
     {
         AuditSubjects.Payment => $"/admin/payments/{item.SubjectId}",
         AuditSubjects.Invoice => $"/admin/invoices/{item.SubjectId}",
+        AuditSubjects.Subscription => $"/admin/subscriptions/{item.SubjectId}",
+        AuditSubjects.Customer => $"/admin/customers/{item.SubjectId}",
         AuditSubjects.Refund when item.Details.TryGetValue("paymentId", out var payment) => $"/admin/payments/{payment}",
         _ => null,
     };

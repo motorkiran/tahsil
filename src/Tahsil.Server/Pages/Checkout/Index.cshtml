@@ -11,10 +11,13 @@
 
     // A trial bills nothing now; its summary shows what each renewal bills.
     var shown = Model.Subscription is { HasTrial: true } && quote.Recurring is { } recurring ? recurring.Period : quote;
+
+    // Someone else sells the order (CHK-35): that seller decides the taxes, so the page states the prices as they are.
+    var seller = Model.View.Seller;
 }
 
 <h1 id="page-title">@(Model.IsSetup ? L["Save your card"] : L["Checkout"])</h1>
-<p class="lead">@L["Sold by {0}", Model.Merchant.DisplayName ?? string.Empty]</p>
+<p class="lead">@(seller is null ? L["Sold by {0}", Model.Merchant.DisplayName ?? string.Empty] : Model.Merchant.DisplayName)</p>
 
 @if (Model.CardForm is { } cardForm)
 {
@@ -37,7 +40,11 @@
                 {
                     <tr class="item">
                         <td>@line.Description</td>
-                        @if (line is { TaxInclusive: false, TaxAmount: not 0 })
+                        @if (seller is not null)
+                        {
+                            <td class="amount">@Model.Money(line.Amount)@if (line.TaxInclusive != true) { <span class="excluding-tax"> @L["+ tax"]</span> }</td>
+                        }
+                        else if (line is { TaxInclusive: false, TaxAmount: not 0 })
                         {
                             @* A price without tax shows it with "+ KDV" and what the customer pays next to it (CAT-15). *@
                             <td class="amount"><span class="excluding-tax">@Model.Money(line.Total - line.TaxAmount) @L["+ VAT"]</span> <span class="including-tax">(@Model.Money(line.Total))</span></td>
@@ -54,30 +61,34 @@
                 {
                     <tr id="discount"><td>@discount</td><td class="amount">@(shown.DiscountTotal != 0 ? $"−{Model.Money(shown.DiscountTotal)}" : null)</td></tr>
                 }
-                @if (shown.TaxTotal > 0)
+                @if (seller is null && shown.TaxTotal > 0)
                 {
                     <tr><td>@L["Tax included"]</td><td class="amount" id="tax-total">@Model.Money(shown.TaxTotal)</td></tr>
                 }
-                <tr class="total"><th scope="row">@L["Total due now"]</th><td class="amount" id="total-due">@Model.Money(quote.AmountDue)</td></tr>
+                <tr class="total"><th scope="row">@(seller is { TaxIncluded: false } ? L["Estimated total due now"] : L["Total due now"])</th><td class="amount" id="total-due">@Model.Money(seller is null ? quote.AmountDue : quote.Subtotal)</td></tr>
             </tfoot>
         </table>
+        @if (seller is not null)
+        {
+            <p class="hint" id="taxes">@(seller.TaxIncluded ? L["Prices include taxes."] : L["Tax is added at payment, depending on your country."])</p>
+        }
         @if (terms is not null && Model.Subscription is { } subscription)
         {
             @if (terms.TrialEnd is { } trialEnd)
             {
                 <p id="trial">@L["Your trial ends on {0}.", Model.Date(trialEnd)] @if (!subscription.CollectsCardForTrial) { @L["Add a card before then to continue."] }</p>
             }
-            <p id="renewal">@L["Then {0} {1} from {2}, until you cancel.", Model.Money(terms.Amount), terms.Recurrence, Model.Date(terms.FirstCharge)]</p>
+            <p id="renewal">@L["Then {0} {1} from {2}, until you cancel.", Model.Price(terms.Amount), terms.Recurrence, Model.Date(terms.FirstCharge)]</p>
             @if (subscription.CollectionMethod == Tahsil.Domain.Invoices.CollectionMethod.SendInvoice)
             {
                 <p id="invoiced">@L["Renewal invoices are emailed to you and paid on their page."]</p>
             }
         }
-        else
+        else if (seller is null)
         {
             <p class="hint">@L["Prices include taxes. This is a one-time payment."]</p>
         }
-        @if (session.AllowPromotionCodes && Model.Embed is null)
+        @if (session.AllowPromotionCodes && seller is null && Model.Embed is null)
         {
             @if (session.PromotionCodeId is not null)
             {
@@ -115,7 +126,7 @@ else
 }
 else
 {
-    <form method="post" id="checkout-form" novalidate>
+    <form method="post" id="checkout-form" data-customer-type="@Model.View.CustomerType.ToString().ToLowerInvariant()" novalidate>
         <fieldset>
             <legend>@L["Your details"]</legend>
             <div class="field">
@@ -126,19 +137,22 @@ else
                 <label for="name">@L["Full name or company name"]</label>
                 <input type="text" id="name" name="Form.Name" value="@Model.Form.Name" autocomplete="name" required />
             </div>
-            <div class="field">
-                <label class="checkbox"><input type="checkbox" id="company" name="Form.Company" value="true" checked="@Model.Form.Company" /> @L["I am buying for a company"]</label>
-            </div>
-            <div class="field-pair company-only">
+            @if (seller is null)
+            {
                 <div class="field">
-                    <label for="tax-id">@L["Tax number"]</label>
-                    <input type="text" id="tax-id" name="Form.TaxId" inputmode="numeric" />
+                    <label class="checkbox"><input type="checkbox" id="company" name="Form.Company" value="true" checked="@Model.Form.Company" /> @L["I am buying for a company"]</label>
                 </div>
-                <div class="field">
-                    <label for="tax-office">@L["Tax office"]</label>
-                    <input type="text" id="tax-office" name="Form.TaxOffice" value="@Model.Form.TaxOffice" />
+                <div class="field-pair company-only">
+                    <div class="field">
+                        <label for="tax-id">@L["Tax number"]</label>
+                        <input type="text" id="tax-id" name="Form.TaxId" inputmode="numeric" />
+                    </div>
+                    <div class="field">
+                        <label for="tax-office">@L["Tax office"]</label>
+                        <input type="text" id="tax-office" name="Form.TaxOffice" value="@Model.Form.TaxOffice" />
+                    </div>
                 </div>
-            </div>
+            }
             @if (Model.View.CollectsAddress)
             {
                 <div class="field">
@@ -218,6 +232,15 @@ else
                     ? L["The card is charged only for payments you make to {0}.", Model.Merchant.DisplayName ?? string.Empty]
                     : L["Nothing is charged now. The card is charged only for payments you make to {0}.", Model.Merchant.DisplayName ?? string.Empty])</p>
             }
+            else if (seller is not null)
+            {
+                <p>@(quote.Subtotal > 0 ? L["You pay {0} now.", Model.Price(quote.Subtotal)] : L["Nothing is charged now."]) @if (terms is not null) { @L["Then {0} {1} from {2}, until you cancel.", Model.Price(terms.Amount), terms.Recurrence, Model.Date(terms.FirstCharge)] }</p>
+                @if (terms is not null)
+                {
+                    <p id="how-to-cancel">@L["You can cancel at any time: in your account, or with the link in the emails {0} sends you.", seller.Info.Name]</p>
+                }
+                <partial name="_Seller" model="seller.Info" />
+            }
             else if (terms is not null)
             {
                 <p>@(quote.AmountDue > 0 ? L["You pay {0} now, including taxes, by card.", Model.Money(quote.AmountDue)] : L["Nothing is charged now."]) @L["Then {0} {1} from {2}, until you cancel.", Model.Money(terms.Amount), terms.Recurrence, Model.Date(terms.FirstCharge)]</p>
@@ -238,11 +261,7 @@ else
     <p><a href="@cancelUrl" id="cancel">@L["Cancel and return to {0}", Model.Merchant.DisplayName ?? string.Empty]</a></p>
 }
 
-<footer class="merchant" id="merchant">
-    <p>@Model.Merchant.LegalName@if (Model.Merchant.MersisNumber is { } mersis) { <span> · MERSİS @mersis</span> }</p>
-    <p>@Model.Merchant.Address</p>
-    <p>@Model.Merchant.Phone · @Model.Merchant.Email</p>
-</footer>
+<partial name="_Merchant" model="Model.Merchant" />
 
 @section Scripts {
     <script nonce="@HttpContext.GetCspNonce()">
@@ -252,12 +271,12 @@ else
             const pay = document.getElementById("pay");
             const company = document.getElementById("company");
             const update = () => {
-                const type = company.checked ? "company" : "individual";
+                const type = company ? (company.checked ? "company" : "individual") : form.dataset.customerType;
                 form.querySelectorAll(".document").forEach(element => {
                     element.hidden = !element.dataset.customerTypes.split(" ").includes(type);
                 });
-                form.querySelectorAll(".company-only").forEach(element => element.hidden = !company.checked);
-                form.querySelectorAll(".individual-only").forEach(element => element.hidden = company.checked);
+                form.querySelectorAll(".company-only").forEach(element => element.hidden = type !== "company");
+                form.querySelectorAll(".individual-only").forEach(element => element.hidden = type === "company");
                 const required = [...form.querySelectorAll(".required-consent")].filter(box => !box.closest("[hidden]"));
                 pay.disabled = required.some(box => !box.checked);
             };

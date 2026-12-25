@@ -30,7 +30,7 @@ public sealed class M1ExitScenarioTests(TahsilServerFixture server)
         // An administrator creates the application's key in the panel and copies its secret.
         await using var admin = new AdminComponents(host);
         var keys = admin.Render<ApiKeysPage>();
-        keys.WaitForElement("#create-api-key").Click();
+        keys.Press("#create-api-key");
         admin.Fill("Name", "Shop");
         foreach (var permission in new[] { TahsilPermissions.CatalogRead, TahsilPermissions.CustomersRead, TahsilPermissions.CustomersWrite })
         {

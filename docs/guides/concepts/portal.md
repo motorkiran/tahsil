@@ -31,3 +31,7 @@ Each feature can be turned off in `Tahsil:Portal:Features`:
 Upgrades take effect at once and are charged pro rata; downgrades wait for the period's end
 (`Tahsil:Portal:DowngradeTiming`). Cancellation can offer a coupon to stay (`Tahsil:Portal:RetentionCoupon`). Every
 confirmation the customer gives, with the amounts they were shown, is kept as evidence.
+
+Subscriptions that a merchant of record runs, such as [Paddle](../providers/paddle.md), are shown next to the others.
+Their plan changes, card updates and cancellations go through the provider, their invoices open the provider's
+documents, and withdrawals and refunds are asked for there.

@@ -5,12 +5,11 @@ using Tahsil.Server.Hosting;
 namespace Tahsil.Server.Api;
 
 /// <summary>
-/// Where providers send notifications (PAY-23): public, limited per network address and to 64 KB bodies (SEC-4),
-/// answered as the connection's adapter says, with all work beyond verification and storage left to a worker.
+/// Where providers send notifications (PAY-23): public, limited per network address and in size (SEC-4), answered as
+/// the connection's adapter says, with all work beyond verification and storage left to a worker.
 /// </summary>
 internal static class ProviderNotificationEndpoints
 {
-    public const int MaxBodyBytes = 64 * 1024;
 
     public static IEndpointRouteBuilder MapProviderNotifications(this IEndpointRouteBuilder endpoints)
     {
@@ -27,7 +26,7 @@ internal static class ProviderNotificationEndpoints
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         }
 
-        if (http.Request.ContentLength > MaxBodyBytes)
+        if (http.Request.ContentLength > ProviderNotifications.LargestBodyBytes)
         {
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
@@ -57,7 +56,7 @@ internal static class ProviderNotificationEndpoints
         int read;
         while ((read = await request.Body.ReadAsync(chunk, cancellationToken)) > 0)
         {
-            if (buffer.Length + read > MaxBodyBytes)
+            if (buffer.Length + read > ProviderNotifications.LargestBodyBytes)
             {
                 return null;
             }

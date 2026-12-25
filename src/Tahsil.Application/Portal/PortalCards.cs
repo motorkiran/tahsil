@@ -74,17 +74,18 @@ public sealed class PortalCards(
     /// <summary>
     /// How a card can be added: in the currency of the flow's subscription, else of the customer's first running
     /// subscription or latest invoice, on the connection the currency is routed to, when it saves cards without a payment.
+    /// A merchant of record keeps the cards of what it sold itself (PRT-14).
     /// </summary>
     public async Task<PortalCardSetup> SetupAsync(PortalSession session, CancellationToken cancellationToken)
     {
-        var subscriptions = context.Subscriptions.AsNoTracking().Where(row => row.CustomerId == session.CustomerId);
+        var subscriptions = context.Subscriptions.AsNoTracking().Where(row => row.CustomerId == session.CustomerId && row.ManagedByConnectionId == null);
         var currency = await subscriptions.Where(row => row.Id == session.FlowSubscriptionId).Select(row => row.Currency).FirstOrDefaultAsync(cancellationToken)
             ?? await subscriptions
                 .Where(row => row.Status != Domain.Subscriptions.SubscriptionStatus.Canceled && row.Status != Domain.Subscriptions.SubscriptionStatus.IncompleteExpired)
                 .OrderBy(row => row.CreatedAt).ThenBy(row => row.Id)
                 .Select(row => row.Currency)
                 .FirstOrDefaultAsync(cancellationToken)
-            ?? await context.Invoices.AsNoTracking().Where(invoice => invoice.CustomerId == session.CustomerId)
+            ?? await context.Invoices.AsNoTracking().Where(invoice => invoice.CustomerId == session.CustomerId && invoice.IssuedBy == InvoiceIssuer.Tahsil)
                 .OrderByDescending(invoice => invoice.CreatedAt).ThenByDescending(invoice => invoice.Id)
                 .Select(invoice => invoice.Currency)
                 .FirstOrDefaultAsync(cancellationToken);
@@ -98,7 +99,7 @@ public sealed class PortalCards(
 
         // Without a setup, paying the oldest open invoice by card is how the card is updated.
         var open = await context.Invoices.AsNoTracking()
-            .Where(invoice => invoice.CustomerId == session.CustomerId && invoice.Status == InvoiceStatus.Open)
+            .Where(invoice => invoice.CustomerId == session.CustomerId && invoice.Status == InvoiceStatus.Open && invoice.IssuedBy == InvoiceIssuer.Tahsil)
             .OrderBy(invoice => invoice.FinalizedAt).ThenBy(invoice => invoice.Id)
             .FirstOrDefaultAsync(cancellationToken);
         return new PortalCardSetup(currency, null, open is null ? null : links.UrlFor(open));

@@ -48,7 +48,13 @@
                                       Label="@field.Label" HelperText="@field.Description" />
                     }
                 }
-                @if (provider.Capabilities.Setup != "native")
+                @if (provider.Capabilities.MerchantOfRecord)
+                {
+                    <MudAlert Severity="Severity.Info" Dense id="connection-merchant-of-record">
+                        @provider.Name is a merchant of record: it is the seller, decides the tax, issues the invoices and renews the subscriptions sold through it. Tahsil follows it. Read its guide before you route a currency to it.
+                    </MudAlert>
+                }
+                else if (provider.Capabilities.Setup != "native")
                 {
                     <MudSwitch T="bool" @bind-Value="_verificationCharge" Label="Verification charge" Color="Color.Primary" id="connection-verification-charge" />
                     @if (_verificationCharge)

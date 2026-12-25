@@ -1,0 +1,1029 @@
+{
+ "source": "Purchases that are not what was offered: with a discount of the seller's, with a discount that has no identifier, and with a trial nobody offered. Built from the examples in Paddle's API reference (developer.paddle.com, read on 2026-12-25), not yet recorded from a sandbox.",
+ "exchanges": [
+  {
+   "request": {
+    "method": "GET",
+    "path": "/transactions/txn_01hv8wptq8987qeep44cyrewp9",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "txn_01hv8wptq8987qeep44cyrewp9",
+      "status": "completed",
+      "customer_id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "address_id": null,
+      "business_id": null,
+      "custom_data": {
+       "tahsil_payment": "0199c0de0000700080000000000000a1",
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+      },
+      "origin": "api",
+      "collection_mode": "automatic",
+      "subscription_id": "sub_01hv8x29kz0t586xy6zn1a62ny",
+      "invoice_id": null,
+      "invoice_number": "325-10566",
+      "billing_period": {
+       "starts_at": "2026-12-25T09:01:10Z",
+       "ends_at": "2027-01-25T09:01:10Z"
+      },
+      "currency_code": "USD",
+      "discount_id": "dsc_01hv6scyf7qdnzcdq01t2y8dx4",
+      "created_at": "2026-12-25T09:00:00.2014Z",
+      "updated_at": "2026-12-25T09:02:00.386946Z",
+      "billed_at": "2026-12-25T09:01:11.294633Z",
+      "items": [
+       {
+        "price": {
+         "id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "description": "Tahsil price pro-monthly",
+         "type": "custom",
+         "name": "Monthly",
+         "product_id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "billing_cycle": {
+          "interval": "month",
+          "frequency": 1
+         },
+         "trial_period": null,
+         "tax_mode": "external",
+         "unit_price": {
+          "amount": "2990",
+          "currency_code": "USD"
+         },
+         "unit_price_overrides": [],
+         "custom_data": {
+          "tahsil_price": "0199c0de-0000-7000-8000-0000000000f1"
+         },
+         "quantity": {
+          "minimum": 1,
+          "maximum": 1
+         },
+         "status": "active"
+        },
+        "quantity": 1,
+        "proration": null
+       }
+      ],
+      "details": {
+       "totals": {
+        "subtotal": "2990",
+        "tax": "299",
+        "discount": "1000",
+        "total": "3289",
+        "grand_total": "3289",
+        "fee": "214",
+        "credit": "0",
+        "credit_to_balance": "0",
+        "balance": "0",
+        "earnings": "2776",
+        "currency_code": "USD"
+       },
+       "line_items": [
+        {
+         "id": "txnitm_01hv8wt98jahpbm1t1tzr06z6n",
+         "price_id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "quantity": 1,
+         "totals": {
+          "subtotal": "2990",
+          "tax": "299",
+          "discount": "0",
+          "total": "3289"
+         },
+         "product": {
+          "id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+          "name": "Pro",
+          "type": "custom",
+          "tax_category": "saas"
+         },
+         "tax_rate": "0.1",
+         "unit_totals": {
+          "subtotal": "2990",
+          "tax": "299",
+          "discount": "0",
+          "total": "3289"
+         },
+         "proration": null
+        }
+       ]
+      },
+      "payments": [
+       {
+        "payment_attempt_id": "937640dd-e3dc-40df-a16c-bb75aafd8f71",
+        "amount": "3289",
+        "status": "captured",
+        "error_code": null,
+        "method_details": {
+         "type": "card",
+         "card": {
+          "type": "visa",
+          "last4": "4242",
+          "expiry_month": 12,
+          "expiry_year": 2030,
+          "cardholder_name": "Ada Lovelace"
+         }
+        },
+        "created_at": "2026-12-25T09:01:00Z",
+        "captured_at": "2026-12-25T09:01:10Z"
+       },
+       {
+        "payment_attempt_id": "937640dd-e3dc-40df-a16c-bb75aafd8f71",
+        "amount": "3289",
+        "status": "error",
+        "error_code": "declined",
+        "method_details": {
+         "type": "card",
+         "card": {
+          "type": "visa",
+          "last4": "0002",
+          "expiry_month": 12,
+          "expiry_year": 2030,
+          "cardholder_name": "Ada Lovelace"
+         }
+        },
+        "created_at": "2026-12-25T09:01:00Z",
+        "captured_at": null
+       }
+      ],
+      "checkout": {
+       "url": "https://billing.example.com/pay?_ptxn=txn_01hv8wptq8987qeep44cyrewp9"
+      }
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/subscriptions/sub_01hv8x29kz0t586xy6zn1a62ny",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "sub_01hv8x29kz0t586xy6zn1a62ny",
+      "status": "active",
+      "customer_id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "address_id": "add_01hv8wt8ny8ms5vtm71bj8vcdd",
+      "business_id": null,
+      "currency_code": "USD",
+      "created_at": "2026-12-25T09:01:12Z",
+      "updated_at": "2026-12-25T09:02:01.5Z",
+      "started_at": "2026-12-25T09:01:10Z",
+      "first_billed_at": "2026-12-25T09:01:10Z",
+      "next_billed_at": "2027-01-25T09:01:10Z",
+      "paused_at": null,
+      "canceled_at": null,
+      "collection_mode": "automatic",
+      "billing_details": null,
+      "current_billing_period": {
+       "starts_at": "2026-12-25T09:01:10Z",
+       "ends_at": "2027-01-25T09:01:10Z"
+      },
+      "billing_cycle": {
+       "interval": "month",
+       "frequency": 1
+      },
+      "scheduled_change": null,
+      "items": [
+       {
+        "status": "active",
+        "quantity": 1,
+        "recurring": true,
+        "previously_billed_at": "2026-12-25T09:01:10Z",
+        "next_billed_at": "2027-01-25T09:01:10Z",
+        "trial_dates": null,
+        "price": {
+         "id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "description": "Tahsil price pro-monthly",
+         "type": "custom",
+         "name": "Monthly",
+         "product_id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "billing_cycle": {
+          "interval": "month",
+          "frequency": 1
+         },
+         "trial_period": null,
+         "tax_mode": "external",
+         "unit_price": {
+          "amount": "2990",
+          "currency_code": "USD"
+         },
+         "unit_price_overrides": [],
+         "custom_data": {
+          "tahsil_price": "0199c0de-0000-7000-8000-0000000000f1"
+         },
+         "quantity": {
+          "minimum": 1,
+          "maximum": 1
+         },
+         "status": "active"
+        },
+        "product": {
+         "id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "name": "Pro",
+         "tax_category": "saas"
+        }
+       }
+      ],
+      "custom_data": {
+       "tahsil_payment": "0199c0de0000700080000000000000a1",
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+      },
+      "management_urls": {
+       "update_payment_method": "https://billing.example.com/pay?_ptxn=x",
+       "cancel": "https://sandbox-buyer-portal.paddle.com/subscriptions/x/cancel"
+      },
+      "discount": null,
+      "import_meta": null,
+      "consent_requirements": []
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/transactions/txn_01hv8wptq8987qeep44cyrewp9",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "txn_01hv8wptq8987qeep44cyrewp9",
+      "status": "completed",
+      "customer_id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "address_id": null,
+      "business_id": null,
+      "custom_data": {
+       "tahsil_payment": "0199c0de0000700080000000000000a1",
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+      },
+      "origin": "api",
+      "collection_mode": "automatic",
+      "subscription_id": "sub_01hv8x29kz0t586xy6zn1a62ny",
+      "invoice_id": null,
+      "invoice_number": "325-10566",
+      "billing_period": {
+       "starts_at": "2026-12-25T09:01:10Z",
+       "ends_at": "2027-01-25T09:01:10Z"
+      },
+      "currency_code": "USD",
+      "discount_id": null,
+      "created_at": "2026-12-25T09:00:00.2014Z",
+      "updated_at": "2026-12-25T09:02:00.386946Z",
+      "billed_at": "2026-12-25T09:01:11.294633Z",
+      "items": [
+       {
+        "price": {
+         "id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "description": "Tahsil price pro-monthly",
+         "type": "custom",
+         "name": "Monthly",
+         "product_id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "billing_cycle": {
+          "interval": "month",
+          "frequency": 1
+         },
+         "trial_period": null,
+         "tax_mode": "external",
+         "unit_price": {
+          "amount": "2990",
+          "currency_code": "USD"
+         },
+         "unit_price_overrides": [],
+         "custom_data": {
+          "tahsil_price": "0199c0de-0000-7000-8000-0000000000f1"
+         },
+         "quantity": {
+          "minimum": 1,
+          "maximum": 1
+         },
+         "status": "active"
+        },
+        "quantity": 1,
+        "proration": null
+       }
+      ],
+      "details": {
+       "totals": {
+        "subtotal": "2990",
+        "tax": "299",
+        "discount": "1",
+        "total": "3289",
+        "grand_total": "3289",
+        "fee": "214",
+        "credit": "0",
+        "credit_to_balance": "0",
+        "balance": "0",
+        "earnings": "2776",
+        "currency_code": "USD"
+       },
+       "line_items": [
+        {
+         "id": "txnitm_01hv8wt98jahpbm1t1tzr06z6n",
+         "price_id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "quantity": 1,
+         "totals": {
+          "subtotal": "2990",
+          "tax": "299",
+          "discount": "0",
+          "total": "3289"
+         },
+         "product": {
+          "id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+          "name": "Pro",
+          "type": "custom",
+          "tax_category": "saas"
+         },
+         "tax_rate": "0.1",
+         "unit_totals": {
+          "subtotal": "2990",
+          "tax": "299",
+          "discount": "0",
+          "total": "3289"
+         },
+         "proration": null
+        }
+       ]
+      },
+      "payments": [
+       {
+        "payment_attempt_id": "937640dd-e3dc-40df-a16c-bb75aafd8f71",
+        "amount": "3289",
+        "status": "captured",
+        "error_code": null,
+        "method_details": {
+         "type": "card",
+         "card": {
+          "type": "visa",
+          "last4": "4242",
+          "expiry_month": 12,
+          "expiry_year": 2030,
+          "cardholder_name": "Ada Lovelace"
+         }
+        },
+        "created_at": "2026-12-25T09:01:00Z",
+        "captured_at": "2026-12-25T09:01:10Z"
+       },
+       {
+        "payment_attempt_id": "937640dd-e3dc-40df-a16c-bb75aafd8f71",
+        "amount": "3289",
+        "status": "error",
+        "error_code": "declined",
+        "method_details": {
+         "type": "card",
+         "card": {
+          "type": "visa",
+          "last4": "0002",
+          "expiry_month": 12,
+          "expiry_year": 2030,
+          "cardholder_name": "Ada Lovelace"
+         }
+        },
+        "created_at": "2026-12-25T09:01:00Z",
+        "captured_at": null
+       }
+      ],
+      "checkout": {
+       "url": "https://billing.example.com/pay?_ptxn=txn_01hv8wptq8987qeep44cyrewp9"
+      }
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/subscriptions/sub_01hv8x29kz0t586xy6zn1a62ny",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "sub_01hv8x29kz0t586xy6zn1a62ny",
+      "status": "active",
+      "customer_id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "address_id": "add_01hv8wt8ny8ms5vtm71bj8vcdd",
+      "business_id": null,
+      "currency_code": "USD",
+      "created_at": "2026-12-25T09:01:12Z",
+      "updated_at": "2026-12-25T09:02:01.5Z",
+      "started_at": "2026-12-25T09:01:10Z",
+      "first_billed_at": "2026-12-25T09:01:10Z",
+      "next_billed_at": "2027-01-25T09:01:10Z",
+      "paused_at": null,
+      "canceled_at": null,
+      "collection_mode": "automatic",
+      "billing_details": null,
+      "current_billing_period": {
+       "starts_at": "2026-12-25T09:01:10Z",
+       "ends_at": "2027-01-25T09:01:10Z"
+      },
+      "billing_cycle": {
+       "interval": "month",
+       "frequency": 1
+      },
+      "scheduled_change": null,
+      "items": [
+       {
+        "status": "active",
+        "quantity": 1,
+        "recurring": true,
+        "previously_billed_at": "2026-12-25T09:01:10Z",
+        "next_billed_at": "2027-01-25T09:01:10Z",
+        "trial_dates": null,
+        "price": {
+         "id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "description": "Tahsil price pro-monthly",
+         "type": "custom",
+         "name": "Monthly",
+         "product_id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "billing_cycle": {
+          "interval": "month",
+          "frequency": 1
+         },
+         "trial_period": null,
+         "tax_mode": "external",
+         "unit_price": {
+          "amount": "2990",
+          "currency_code": "USD"
+         },
+         "unit_price_overrides": [],
+         "custom_data": {
+          "tahsil_price": "0199c0de-0000-7000-8000-0000000000f1"
+         },
+         "quantity": {
+          "minimum": 1,
+          "maximum": 1
+         },
+         "status": "active"
+        },
+        "product": {
+         "id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "name": "Pro",
+         "tax_category": "saas"
+        }
+       }
+      ],
+      "custom_data": {
+       "tahsil_payment": "0199c0de0000700080000000000000a1",
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+      },
+      "management_urls": {
+       "update_payment_method": "https://billing.example.com/pay?_ptxn=x",
+       "cancel": "https://sandbox-buyer-portal.paddle.com/subscriptions/x/cancel"
+      },
+      "discount": null,
+      "import_meta": null,
+      "consent_requirements": []
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/transactions/txn_01hv8wptq8987qeep44cyrewp9",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "txn_01hv8wptq8987qeep44cyrewp9",
+      "status": "completed",
+      "customer_id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "address_id": null,
+      "business_id": null,
+      "custom_data": {
+       "tahsil_payment": "0199c0de0000700080000000000000a1",
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+      },
+      "origin": "api",
+      "collection_mode": "automatic",
+      "subscription_id": "sub_01hv8x29kz0t586xy6zn1a62ny",
+      "invoice_id": null,
+      "invoice_number": "325-10566",
+      "billing_period": {
+       "starts_at": "2026-12-25T09:01:10Z",
+       "ends_at": "2027-01-25T09:01:10Z"
+      },
+      "currency_code": "USD",
+      "discount_id": null,
+      "created_at": "2026-12-25T09:00:00.2014Z",
+      "updated_at": "2026-12-25T09:02:00.386946Z",
+      "billed_at": "2026-12-25T09:01:11.294633Z",
+      "items": [
+       {
+        "price": {
+         "id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "description": "Tahsil price pro-monthly",
+         "type": "custom",
+         "name": "Monthly",
+         "product_id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "billing_cycle": {
+          "interval": "month",
+          "frequency": 1
+         },
+         "trial_period": {
+          "interval": "day",
+          "frequency": 14,
+          "requires_payment_method": true
+         },
+         "tax_mode": "external",
+         "unit_price": {
+          "amount": "2990",
+          "currency_code": "USD"
+         },
+         "unit_price_overrides": [],
+         "custom_data": {
+          "tahsil_price": "0199c0de-0000-7000-8000-0000000000f1"
+         },
+         "quantity": {
+          "minimum": 1,
+          "maximum": 1
+         },
+         "status": "active"
+        },
+        "quantity": 1,
+        "proration": null
+       }
+      ],
+      "details": {
+       "totals": {
+        "subtotal": "2990",
+        "tax": "299",
+        "discount": "0",
+        "total": "3289",
+        "grand_total": "3289",
+        "fee": "214",
+        "credit": "0",
+        "credit_to_balance": "0",
+        "balance": "0",
+        "earnings": "2776",
+        "currency_code": "USD"
+       },
+       "line_items": [
+        {
+         "id": "txnitm_01hv8wt98jahpbm1t1tzr06z6n",
+         "price_id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "quantity": 1,
+         "totals": {
+          "subtotal": "2990",
+          "tax": "299",
+          "discount": "0",
+          "total": "3289"
+         },
+         "product": {
+          "id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+          "name": "Pro",
+          "type": "custom",
+          "tax_category": "saas"
+         },
+         "tax_rate": "0.1",
+         "unit_totals": {
+          "subtotal": "2990",
+          "tax": "299",
+          "discount": "0",
+          "total": "3289"
+         },
+         "proration": null
+        }
+       ]
+      },
+      "payments": [
+       {
+        "payment_attempt_id": "937640dd-e3dc-40df-a16c-bb75aafd8f71",
+        "amount": "3289",
+        "status": "captured",
+        "error_code": null,
+        "method_details": {
+         "type": "card",
+         "card": {
+          "type": "visa",
+          "last4": "4242",
+          "expiry_month": 12,
+          "expiry_year": 2030,
+          "cardholder_name": "Ada Lovelace"
+         }
+        },
+        "created_at": "2026-12-25T09:01:00Z",
+        "captured_at": "2026-12-25T09:01:10Z"
+       },
+       {
+        "payment_attempt_id": "937640dd-e3dc-40df-a16c-bb75aafd8f71",
+        "amount": "3289",
+        "status": "error",
+        "error_code": "declined",
+        "method_details": {
+         "type": "card",
+         "card": {
+          "type": "visa",
+          "last4": "0002",
+          "expiry_month": 12,
+          "expiry_year": 2030,
+          "cardholder_name": "Ada Lovelace"
+         }
+        },
+        "created_at": "2026-12-25T09:01:00Z",
+        "captured_at": null
+       }
+      ],
+      "checkout": {
+       "url": "https://billing.example.com/pay?_ptxn=txn_01hv8wptq8987qeep44cyrewp9"
+      }
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/subscriptions/sub_01hv8x29kz0t586xy6zn1a62ny",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "sub_01hv8x29kz0t586xy6zn1a62ny",
+      "status": "active",
+      "customer_id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "address_id": "add_01hv8wt8ny8ms5vtm71bj8vcdd",
+      "business_id": null,
+      "currency_code": "USD",
+      "created_at": "2026-12-25T09:01:12Z",
+      "updated_at": "2026-12-25T09:02:01.5Z",
+      "started_at": "2026-12-25T09:01:10Z",
+      "first_billed_at": "2026-12-25T09:01:10Z",
+      "next_billed_at": "2027-01-25T09:01:10Z",
+      "paused_at": null,
+      "canceled_at": null,
+      "collection_mode": "automatic",
+      "billing_details": null,
+      "current_billing_period": {
+       "starts_at": "2026-12-25T09:01:10Z",
+       "ends_at": "2027-01-25T09:01:10Z"
+      },
+      "billing_cycle": {
+       "interval": "month",
+       "frequency": 1
+      },
+      "scheduled_change": null,
+      "items": [
+       {
+        "status": "active",
+        "quantity": 1,
+        "recurring": true,
+        "previously_billed_at": "2026-12-25T09:01:10Z",
+        "next_billed_at": "2027-01-25T09:01:10Z",
+        "trial_dates": null,
+        "price": {
+         "id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "description": "Tahsil price pro-monthly",
+         "type": "custom",
+         "name": "Monthly",
+         "product_id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "billing_cycle": {
+          "interval": "month",
+          "frequency": 1
+         },
+         "trial_period": null,
+         "tax_mode": "external",
+         "unit_price": {
+          "amount": "2990",
+          "currency_code": "USD"
+         },
+         "unit_price_overrides": [],
+         "custom_data": {
+          "tahsil_price": "0199c0de-0000-7000-8000-0000000000f1"
+         },
+         "quantity": {
+          "minimum": 1,
+          "maximum": 1
+         },
+         "status": "active"
+        },
+        "product": {
+         "id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "name": "Pro",
+         "tax_category": "saas"
+        }
+       }
+      ],
+      "custom_data": {
+       "tahsil_payment": "0199c0de0000700080000000000000a1",
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+      },
+      "management_urls": {
+       "update_payment_method": "https://billing.example.com/pay?_ptxn=x",
+       "cancel": "https://sandbox-buyer-portal.paddle.com/subscriptions/x/cancel"
+      },
+      "discount": null,
+      "import_meta": null,
+      "consent_requirements": []
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/transactions/txn_01hv8wptq8987qeep44cyrewp9",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "txn_01hv8wptq8987qeep44cyrewp9",
+      "status": "completed",
+      "customer_id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "address_id": null,
+      "business_id": null,
+      "custom_data": {
+       "tahsil_payment": "0199c0de0000700080000000000000a1",
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+      },
+      "origin": "api",
+      "collection_mode": "automatic",
+      "subscription_id": "sub_01hv8x29kz0t586xy6zn1a62ny",
+      "invoice_id": null,
+      "invoice_number": "325-10566",
+      "billing_period": {
+       "starts_at": "2026-12-25T09:01:10Z",
+       "ends_at": "2027-01-25T09:01:10Z"
+      },
+      "currency_code": "USD",
+      "discount_id": null,
+      "created_at": "2026-12-25T09:00:00.2014Z",
+      "updated_at": "2026-12-25T09:02:00.386946Z",
+      "billed_at": "2026-12-25T09:01:11.294633Z",
+      "items": [
+       {
+        "price": {
+         "id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "description": "Tahsil price pro-monthly",
+         "type": "custom",
+         "name": "Monthly",
+         "product_id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "billing_cycle": {
+          "interval": "month",
+          "frequency": 1
+         },
+         "trial_period": {
+          "interval": "day",
+          "frequency": 14,
+          "requires_payment_method": true
+         },
+         "tax_mode": "external",
+         "unit_price": {
+          "amount": "2990",
+          "currency_code": "USD"
+         },
+         "unit_price_overrides": [],
+         "custom_data": {
+          "tahsil_price": "0199c0de-0000-7000-8000-0000000000f1"
+         },
+         "quantity": {
+          "minimum": 1,
+          "maximum": 1
+         },
+         "status": "active"
+        },
+        "quantity": 1,
+        "proration": null
+       }
+      ],
+      "details": {
+       "totals": {
+        "subtotal": "2990",
+        "tax": "299",
+        "discount": "0",
+        "total": "3289",
+        "grand_total": "3289",
+        "fee": "214",
+        "credit": "0",
+        "credit_to_balance": "0",
+        "balance": "0",
+        "earnings": "2776",
+        "currency_code": "USD"
+       },
+       "line_items": [
+        {
+         "id": "txnitm_01hv8wt98jahpbm1t1tzr06z6n",
+         "price_id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "quantity": 1,
+         "totals": {
+          "subtotal": "2990",
+          "tax": "299",
+          "discount": "0",
+          "total": "3289"
+         },
+         "product": {
+          "id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+          "name": "Pro",
+          "type": "custom",
+          "tax_category": "saas"
+         },
+         "tax_rate": "0.1",
+         "unit_totals": {
+          "subtotal": "2990",
+          "tax": "299",
+          "discount": "0",
+          "total": "3289"
+         },
+         "proration": null
+        }
+       ]
+      },
+      "payments": [
+       {
+        "payment_attempt_id": "937640dd-e3dc-40df-a16c-bb75aafd8f71",
+        "amount": "3289",
+        "status": "captured",
+        "error_code": null,
+        "method_details": {
+         "type": "card",
+         "card": {
+          "type": "visa",
+          "last4": "4242",
+          "expiry_month": 12,
+          "expiry_year": 2030,
+          "cardholder_name": "Ada Lovelace"
+         }
+        },
+        "created_at": "2026-12-25T09:01:00Z",
+        "captured_at": "2026-12-25T09:01:10Z"
+       },
+       {
+        "payment_attempt_id": "937640dd-e3dc-40df-a16c-bb75aafd8f71",
+        "amount": "3289",
+        "status": "error",
+        "error_code": "declined",
+        "method_details": {
+         "type": "card",
+         "card": {
+          "type": "visa",
+          "last4": "0002",
+          "expiry_month": 12,
+          "expiry_year": 2030,
+          "cardholder_name": "Ada Lovelace"
+         }
+        },
+        "created_at": "2026-12-25T09:01:00Z",
+        "captured_at": null
+       }
+      ],
+      "checkout": {
+       "url": "https://billing.example.com/pay?_ptxn=txn_01hv8wptq8987qeep44cyrewp9"
+      }
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/subscriptions/sub_01hv8x29kz0t586xy6zn1a62ny",
+    "headers": {
+     "Authorization": "Bearer pdl_sdbx_test",
+     "Paddle-Version": "1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "json": {
+     "data": {
+      "id": "sub_01hv8x29kz0t586xy6zn1a62ny",
+      "status": "active",
+      "customer_id": "ctm_01hv8wt8nffez4p2t6typn4a5j",
+      "address_id": "add_01hv8wt8ny8ms5vtm71bj8vcdd",
+      "business_id": null,
+      "currency_code": "USD",
+      "created_at": "2026-12-25T09:01:12Z",
+      "updated_at": "2026-12-25T09:02:01.5Z",
+      "started_at": "2026-12-25T09:01:10Z",
+      "first_billed_at": "2026-12-25T09:01:10Z",
+      "next_billed_at": "2027-01-25T09:01:10Z",
+      "paused_at": null,
+      "canceled_at": null,
+      "collection_mode": "automatic",
+      "billing_details": null,
+      "current_billing_period": {
+       "starts_at": "2026-12-25T09:01:10Z",
+       "ends_at": "2027-01-25T09:01:10Z"
+      },
+      "billing_cycle": {
+       "interval": "month",
+       "frequency": 1
+      },
+      "scheduled_change": null,
+      "items": [
+       {
+        "status": "active",
+        "quantity": 1,
+        "recurring": true,
+        "previously_billed_at": "2026-12-25T09:01:10Z",
+        "next_billed_at": "2027-01-25T09:01:10Z",
+        "trial_dates": null,
+        "price": {
+         "id": "pri_01gsz8x8sawmvhz1pv30nge1ke",
+         "description": "Tahsil price pro-monthly",
+         "type": "custom",
+         "name": "Monthly",
+         "product_id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "billing_cycle": {
+          "interval": "month",
+          "frequency": 1
+         },
+         "trial_period": null,
+         "tax_mode": "external",
+         "unit_price": {
+          "amount": "2990",
+          "currency_code": "USD"
+         },
+         "unit_price_overrides": [],
+         "custom_data": {
+          "tahsil_price": "0199c0de-0000-7000-8000-0000000000f1"
+         },
+         "quantity": {
+          "minimum": 1,
+          "maximum": 1
+         },
+         "status": "active"
+        },
+        "product": {
+         "id": "pro_01gsz4t5hdjse780zja8vvr7jg",
+         "name": "Pro",
+         "tax_category": "saas"
+        }
+       }
+      ],
+      "custom_data": {
+       "tahsil_payment": "0199c0de0000700080000000000000a1",
+       "tahsil_customer": "0199c0de-0000-7000-8000-0000000000c1"
+      },
+      "management_urls": {
+       "update_payment_method": "https://billing.example.com/pay?_ptxn=x",
+       "cancel": "https://sandbox-buyer-portal.paddle.com/subscriptions/x/cancel"
+      },
+      "discount": null,
+      "import_meta": null,
+      "consent_requirements": []
+     },
+     "meta": {
+      "request_id": "3f1e6c8a-2b4d-4a90-8c7e-1d2f3a4b5c6d"
+     }
+    }
+   }
+  }
+ ]
+}

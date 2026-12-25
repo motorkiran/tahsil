@@ -67,6 +67,11 @@ public sealed class CreateConnectionHandler(
             return settings.Error;
         }
 
+        if (provider.CheckConnection(ConnectionMapper.ToProvider(environment), credentials.Value, settings.Value) is { } problem)
+        {
+            return ConnectionFields.Problem(provider.Descriptor, problem);
+        }
+
         var created = ProviderConnection.Create(
             request.Key, request.Provider, request.Name, environment, secrets.Encrypt(credentials.Value), settings.Value, request.Enabled, clock.GetUtcNow());
         if (created.IsFailure)
@@ -156,15 +161,27 @@ public sealed class UpdateConnectionHandler(
         }
 
         var now = clock.GetUtcNow();
+        IReadOnlyDictionary<string, string> credentials = secrets.Decrypt(connection);
         if (request.Credentials is { Count: > 0 } changes)
         {
-            var credentials = ConnectionFields.Credentials(provider.Descriptor, secrets.Decrypt(connection), changes);
-            if (credentials.IsFailure)
+            var changed = ConnectionFields.Credentials(provider.Descriptor, credentials, changes);
+            if (changed.IsFailure)
             {
-                return credentials.Error;
+                return changed.Error;
             }
 
-            connection.ReplaceCredentials(secrets.Encrypt(credentials.Value), now);
+            credentials = changed.Value;
+        }
+
+        if ((request.Credentials is { Count: > 0 } || request.Settings is not null)
+            && provider.CheckConnection(ConnectionMapper.ToProvider(connection.Environment), credentials, settings.Value) is { } problem)
+        {
+            return ConnectionFields.Problem(provider.Descriptor, problem);
+        }
+
+        if (request.Credentials is { Count: > 0 })
+        {
+            connection.ReplaceCredentials(secrets.Encrypt(credentials), now);
         }
 
         if (request.CheckoutsPaused is { } paused)

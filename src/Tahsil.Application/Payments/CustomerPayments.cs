@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Tahsil.Application.Common;
 using Tahsil.Application.Connections;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Domain.Common;
 using Tahsil.Domain.Customers;
 using Tahsil.Domain.Invoices;
@@ -33,9 +34,13 @@ public sealed class CustomerPayments(
     PaymentRequests requests,
     PaymentOutcomes outcomes,
     SavedCards cards,
+    Sales sales,
+    ProviderRegistry registry,
     IOptions<PaymentOptions> options,
     BillingClock clock)
 {
+    private static readonly Error StartFailed = Error.Unavailable("payment.start_failed", "The provider could not start the payment; nothing was charged. Please try again later.");
+
     public async Task<Result<StartedPayment>> StartAsync(StartInvoicePayment start, CancellationToken cancellationToken)
     {
         var written = await WriteAheadAsync(start, cancellationToken);
@@ -61,7 +66,8 @@ public sealed class CustomerPayments(
             return Error.Unavailable("payment.provider_unavailable", "The provider of the currency's connection cannot take payments now.");
         }
 
-        var started = await call.Provider.StartAsync(call.Context, new StartRequest
+        var customer = await requests.CustomerAsync(payment.CustomerId, ipAddress, cancellationToken);
+        var start = new StartRequest
         {
             PaymentId = payment.Id,
             Reference = payment.Reference,
@@ -70,18 +76,37 @@ public sealed class CustomerPayments(
             Purpose = payment is { Purpose: PaymentPurpose.Setup, Amount: 0 } ? Providers.Abstractions.PaymentPurpose.Setup : Providers.Abstractions.PaymentPurpose.Charge,
             SaveCard = payment.SaveCard,
             ProviderCustomer = await requests.ProviderCustomerAsync(payment.CustomerId, connection.Id, cancellationToken),
-            Customer = await requests.CustomerAsync(payment.CustomerId, ipAddress, cancellationToken),
+            Customer = customer,
             ReturnUrl = returnUrl,
             CancelUrl = cancelUrl,
-        }, CancellationToken.None);
+        };
+        var sold = registry.IsMerchantOfRecord(connection);
+        if (sold)
+        {
+            // ADP-21: a merchant of record prices, taxes and bills what is sold itself.
+            var session = await context.CheckoutSessions.AsNoTracking().SingleAsync(row => row.Id == payment.CheckoutSessionId, cancellationToken);
+            var locale = session.Locale ?? customer.Locale;
+            start = start with { Sale = await sales.OfAsync(session, locale, clock.GetUtcNow(), cancellationToken), Locale = locale };
+            if (!await context.Payments.AnyAsync(row => row.CustomerId == payment.CustomerId && row.ConnectionId == connection.Id && row.Status == Domain.Payments.PaymentStatus.Succeeded, cancellationToken))
+            {
+                // It has one customer per email address and writes to that address. Until something is bought, the address
+                // of the form decides: a mistake that was corrected must not send the receipts to somebody else.
+                start = start with { ProviderCustomer = null };
+            }
+        }
 
+        var started = await call.Provider.StartAsync(call.Context, start, CancellationToken.None);
         if (started.Failure is { } refused)
         {
             await outcomes.ApplyAsync(payment.Id, refused, CancellationToken.None);
-            return Error.Unavailable("payment.start_failed", "The provider could not start the payment; nothing was charged. Please try again later.");
+            return StartFailed;
         }
 
         var presentation = started.Presentation ?? throw new InvalidOperationException($"The {connection.Provider} adapter started a payment without a presentation.");
+        var replaced = false;
+
+        // The payment is read again: it may have changed while the provider was asked.
+        context.DiscardChanges();
         await using (var transaction = await context.BeginTransactionAsync(CancellationToken.None))
         {
             await locks.LockPaymentAsync(payment.Id, CancellationToken.None);
@@ -90,8 +115,12 @@ public sealed class CustomerPayments(
             {
                 current.RequireAction(started.ProviderData, clock.GetUtcNow());
             }
+            else
+            {
+                replaced = sold;
+            }
 
-            if (started.ProviderCustomer is { } providerCustomer)
+            if (started.ProviderCustomer is { } providerCustomer && !replaced)
             {
                 await cards.RememberProviderCustomerAsync(current.CustomerId, connection.Id, providerCustomer, clock.GetUtcNow(), CancellationToken.None);
             }
@@ -99,6 +128,16 @@ public sealed class CustomerPayments(
             await context.SaveChangesAsync(CancellationToken.None);
             await transaction.CommitAsync(CancellationToken.None);
             payment = current;
+        }
+
+        if (replaced && call.Provider is IMerchantOfRecord seller)
+        {
+            // CHK-37: another attempt of the session, such as in a second tab, closed this one before it was known at the
+            // provider. What was started since is closed too, so that only one can be paid.
+            var query = await requests.QueryAsync(payment, connection.Id, CancellationToken.None);
+            var closed = await seller.CancelPaymentAsync(call.Context, query with { ProviderData = started.ProviderData }, CancellationToken.None);
+            await outcomes.ApplyAsync(payment.Id, closed, CancellationToken.None);
+            return StartFailed;
         }
 
         return new StartedPayment(payment, presentation, started.ExpiresAt ?? payment.ExpiresAt);
@@ -159,6 +198,12 @@ public sealed class CustomerPayments(
         if (await context.RoutedConnectionAsync(invoice.Currency, cancellationToken) is not { } connection)
         {
             return PaymentErrors.CurrencyNotRouted;
+        }
+
+        if (registry.IsMerchantOfRecord(connection))
+        {
+            // INV-34: Tahsil's own invoices are the merchant's sales, which a merchant of record does not collect.
+            return PaymentErrors.NotTakenByConnection;
         }
 
         var now = clock.GetUtcNow();

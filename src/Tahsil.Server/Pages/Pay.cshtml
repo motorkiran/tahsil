@@ -1,0 +1,20 @@
+@page "/pay/{connectionId:guid}"
+@using Tahsil.Server.Ui
+@model Tahsil.Server.Pages.PayModel
+@{
+    ViewData["Title"] = L["Payment"];
+}
+
+<h1 id="page-title">@L["Payment"]</h1>
+<p class="lead">@Model.Merchant.DisplayName</p>
+
+<section id="payment" aria-label="@L["Card details"]">
+    @Html.Raw(Model.Embed.Html.Replace("{nonce}", HttpContext.GetCspNonce(), StringComparison.Ordinal))
+    @foreach (var script in Model.Embed.Scripts)
+    {
+        <script src="@script" nonce="@HttpContext.GetCspNonce()"></script>
+    }
+</section>
+
+<partial name="_Seller" model="Model.View.Seller" />
+<partial name="_Merchant" model="Model.Merchant" />

@@ -378,9 +378,13 @@ Request: `UpdateCustomerRequest`. Response: `200` `CustomerResponse`.
 
 `DELETE /api/v1/customers/{id}`
 
-Deletes a customer without billing history (204). A customer with history is anonymized instead, and returned (200).
+Deletes a customer without billing history (204). A customer with history is anonymized instead, and returned (200): their subscriptions end now, without a refund or a final invoice, and their cards are removed.
 
 Requires the `tahsil.customers:write` permission.
+
+| Parameter | Description |
+|---|---|
+| `voidOpenInvoices` | Whether the customer's open invoices are voided; they stay owed otherwise. Needs `tahsil.invoices:write`. |
 
 Request: none. Response: `204`.
 
@@ -1159,6 +1163,16 @@ Request: none. Response: `200` `SubscriptionResponse`.
 `DELETE /api/v1/subscriptions/{id}/discount`
 
 Invoices created afterwards are not discounted; a draft still open drops the discount when it is finalized. The same as `PATCH` with `coupon: null`.
+
+Requires the `tahsil.subscriptions:write` permission.
+
+Request: none. Response: `200` `SubscriptionResponse`.
+
+### Read a subscription from the provider that runs it
+
+`POST /api/v1/subscriptions/{id}/sync`
+
+For subscriptions with `managedBy`, which a merchant of record runs: reads their state and new payments from the provider now. Tahsil does this by itself, from the provider's notifications and at regular intervals.
 
 Requires the `tahsil.subscriptions:write` permission.
 

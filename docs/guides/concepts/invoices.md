@@ -33,6 +33,10 @@ Tahsil's invoices are billing documents, not e-Fatura or e-Arşiv invoices. Issu
 integrator from the `invoice.finalized` or `invoice.paid` webhook, and record its number and link on the invoice
 (`PATCH /api/v1/invoices/{id}` with `legalInvoice`), so the hosted page and the customer's emails show it.
 
+Skip the invoices with `issuedBy: "provider"`: a merchant of record, such as [Paddle](../providers/paddle.md), sold the
+product and has already invoiced the customer. Tahsil keeps a record of these invoices, with the provider's number,
+tax and total, and cannot change them.
+
 ## Credit and refunds
 
 A customer's **balance** per currency holds credit, from downgrades or adjustments, which finalization applies

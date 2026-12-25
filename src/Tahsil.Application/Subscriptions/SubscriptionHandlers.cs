@@ -3,8 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tahsil.Application.Catalog;
 using Tahsil.Application.Common;
+using Tahsil.Application.Connections;
 using Tahsil.Application.Coupons;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Application.Payments;
 using Tahsil.Contracts;
 using Tahsil.Domain.Auditing;
@@ -35,6 +37,7 @@ public sealed class CreateSubscriptionHandler(
     Redemptions redemptions,
     Kimlik.KimlikPlanRule kimlikPlans,
     Usage.MeterRule meters,
+    ProviderRegistry providers,
     IOptions<BillingOptions> billing,
     IOptions<SubscriptionOptions> options,
     BillingClock clock)
@@ -105,6 +108,13 @@ public sealed class CreateSubscriptionHandler(
         var trialEnd = SubscriptionTrial.Resolve(request.TrialEnd, request.TrialDays, items.Value.Select(item => item.Price), zone, now);
         var currency = items.Value[0].Price.Currency;
         var collectionMethod = request.CollectionMethod.Map<ModelInvoices.CollectionMethod>();
+        if (collectionMethod == ModelInvoices.CollectionMethod.ChargeAutomatically
+            && await context.RoutedConnectionAsync(currency, cancellationToken) is { } routed && providers.IsMerchantOfRecord(routed))
+        {
+            // SUB-37: a merchant of record sells subscriptions itself, in its own checkout.
+            return SubscriptionErrors.CheckoutRequired;
+        }
+
         var chargesNow = trialEnd is null && collectionMethod == ModelInvoices.CollectionMethod.ChargeAutomatically;
         var method = await PaymentMethodAsync(request.DefaultPaymentMethod, customer, currency, chargesNow, cancellationToken);
         if (method.IsFailure)
@@ -346,7 +356,20 @@ public sealed class SubscriptionMapper(ITahsilDbContext context, InvoiceLinks li
         var invoiceIds = subscriptions.Where(subscription => subscription.LatestInvoiceId is not null).Select(subscription => subscription.LatestInvoiceId!.Value).ToList();
         var invoices = await context.Invoices.AsNoTracking().Where(invoice => invoiceIds.Contains(invoice.Id)).ToDictionaryAsync(invoice => invoice.Id, cancellationToken);
         var discounts = await DiscountsAsync(subscriptions, cancellationToken);
-        return [.. subscriptions.Select(subscription => ToResponse(subscription, prices, products, invoices, discounts))];
+        var managers = await ManagersAsync(subscriptions, cancellationToken);
+        return [.. subscriptions.Select(subscription => ToResponse(subscription, prices, products, invoices, discounts, managers))];
+    }
+
+    /// <summary>The merchants of record that run the subscriptions Tahsil does not (SUB-37).</summary>
+    private async Task<Dictionary<Guid, ManagedByResponse>> ManagersAsync(IReadOnlyList<Subscription> subscriptions, CancellationToken cancellationToken)
+    {
+        var managedIds = subscriptions.Where(subscription => subscription.IsManaged).Select(subscription => subscription.Id).ToList();
+        return managedIds.Count == 0
+            ? []
+            : await context.ProviderSubscriptions.AsNoTracking()
+                .Where(row => managedIds.Contains(row.SubscriptionId))
+                .Join(context.ProviderConnections, row => row.ConnectionId, connection => connection.Id, (row, connection) => new { row.SubscriptionId, connection.Key, connection.Provider, row.Reference })
+                .ToDictionaryAsync(row => row.SubscriptionId, row => new ManagedByResponse(row.Key, row.Provider, row.Reference), cancellationToken);
     }
 
     /// <summary>The subscriptions' discounts that still last, with their coupons.</summary>
@@ -377,11 +400,13 @@ public sealed class SubscriptionMapper(ITahsilDbContext context, InvoiceLinks li
         Dictionary<Guid, Domain.Catalog.Price> prices,
         Dictionary<Guid, Domain.Catalog.Product> products,
         Dictionary<Guid, Invoice> invoices,
-        Dictionary<Guid, DiscountResponse> discounts) => new()
+        Dictionary<Guid, DiscountResponse> discounts,
+        Dictionary<Guid, ManagedByResponse> managers) => new()
         {
             Id = subscription.Id,
             CustomerId = subscription.CustomerId,
             Status = subscription.Status.Map<Contracts.SubscriptionStatus>(),
+            ManagedBy = managers.GetValueOrDefault(subscription.Id),
             Currency = subscription.Currency,
             Items = [.. subscription.Items.Select(item => new SubscriptionItemResponse(item.Id, Price(item.PriceId, prices, products), item.Quantity))],
             CollectionMethod = subscription.CollectionMethod.Map<CollectionMethod>(),
@@ -404,7 +429,7 @@ public sealed class SubscriptionMapper(ITahsilDbContext context, InvoiceLinks li
             ? new ScheduledChangeResponse([.. change.Items.Select(item => new ScheduledChangeItemResponse(Price(item.PriceId, prices, products), item.Quantity))], change.EffectiveAt)
             : null,
             LatestInvoice = subscription.LatestInvoiceId is { } invoiceId && invoices.TryGetValue(invoiceId, out var invoice)
-            ? new LatestInvoiceResponse(invoice.Id, invoice.Number, invoice.Status.Map<InvoiceStatus>(), invoice.AmountDue, links.UrlFor(invoice))
+            ? new LatestInvoiceResponse(invoice.Id, invoice.DisplayNumber, invoice.Status.Map<InvoiceStatus>(), invoice.AmountDue, links.UrlFor(invoice))
             : null,
             Discount = subscription.DiscountId is { } discountId ? discounts.GetValueOrDefault(discountId) : null,
             IncompleteExpiresAt = subscription.IncompleteExpiresAt,

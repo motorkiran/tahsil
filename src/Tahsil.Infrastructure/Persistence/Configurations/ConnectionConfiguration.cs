@@ -40,7 +40,8 @@ internal sealed class ProviderCustomerConfiguration : IEntityTypeConfiguration<P
         builder.HasKey(customer => new { customer.CustomerId, customer.ConnectionId });
         builder.Property(customer => customer.Reference).HasMaxLength(ProviderCustomer.ReferenceMaxLength);
         builder.Property(customer => customer.Data).HasMetadataColumn();
-        builder.HasIndex(customer => new { customer.ConnectionId, customer.Reference }).IsUnique();
+        builder.Property(customer => customer.IsShared).HasDefaultValue(false);
+        builder.HasIndex(customer => new { customer.ConnectionId, customer.Reference }).IsUnique().HasFilter("NOT is_shared");
         builder.HasOne<Customer>().WithMany().HasForeignKey(customer => customer.CustomerId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<ProviderConnection>().WithMany().HasForeignKey(customer => customer.ConnectionId).OnDelete(DeleteBehavior.Cascade);
     }

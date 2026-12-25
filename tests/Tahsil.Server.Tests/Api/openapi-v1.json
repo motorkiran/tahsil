@@ -2352,7 +2352,7 @@
           "Customers"
         ],
         "summary": "Delete or anonymize a customer",
-        "description": "Deletes a customer without billing history (204). A customer with history is anonymized instead, and returned (200).\n\nRequires the `tahsil.customers:write` permission.",
+        "description": "Deletes a customer without billing history (204). A customer with history is anonymized instead, and returned (200): their subscriptions end now, without a refund or a final invoice, and their cards are removed.\n\nRequires the `tahsil.customers:write` permission.",
         "operationId": "DeleteCustomer",
         "parameters": [
           {
@@ -2362,6 +2362,14 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "voidOpenInvoices",
+            "in": "query",
+            "description": "Whether the customer's open invoices are voided; they stay owed otherwise. Needs `tahsil.invoices:write`.",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -7301,6 +7309,95 @@
         ]
       }
     },
+    "/api/v1/subscriptions/{id}/sync": {
+      "post": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "Read a subscription from the provider that runs it",
+        "description": "For subscriptions with `managedBy`, which a merchant of record runs: reads their state and new payments from the provider now. Tahsil does this by itself, from the provider's notifications and at regular intervals.\n\nRequires the `tahsil.subscriptions:write` permission.",
+        "operationId": "SyncSubscription",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Makes the request safe to retry: a repeat with the same key within 24 hours gets the first response, marked `Idempotent-Replayed: true`. 1 to 255 printable ASCII characters, such as a UUID.",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing, unknown, revoked, expired or of the other mode."
+          },
+          "403": {
+            "description": "The API key does not have `tahsil.subscriptions:write`."
+          },
+          "409": {
+            "description": "A request with the same idempotency key is still running (`idempotency.in_progress`)."
+          },
+          "422": {
+            "description": "The idempotency key was used for a different request (`idempotency.key_reused`)."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/subscriptions/{id}/preview": {
       "post": {
         "tags": [
@@ -8086,6 +8183,7 @@
           "kimlik_subscriber_deleted",
           "incomplete_expired",
           "trial_without_payment_method",
+          "canceled_at_provider",
           null
         ]
       },
@@ -8633,7 +8731,15 @@
             "format": "date-time"
           },
           "paymentMethodCollection": {
-            "$ref": "#/components/schemas/PaymentMethodCollectionMode"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Whether a trial collects a card, `if_required` by default. A merchant of record always needs one, so a\ntrial sold through it collects a card unless `if_required` is asked for, which it refuses.",
+                "$ref": "#/components/schemas/PaymentMethodCollectionMode"
+              }
+            ]
           },
           "daysUntilDue": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -8733,6 +8839,7 @@
           "settings",
           "currencies",
           "notificationUrl",
+          "paymentLinkUrl",
           "lastTest",
           "lastTestPaymentAt",
           "verificationCharge",
@@ -8743,43 +8850,62 @@
         "properties": {
           "id": {
             "type": "string",
+            "description": "The ID.",
             "format": "uuid"
           },
           "key": {
-            "type": "string"
+            "type": "string",
+            "description": "The key the merchant gave it."
           },
           "provider": {
-            "type": "string"
+            "type": "string",
+            "description": "The provider's key."
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "The name operators see."
           },
           "environment": {
+            "description": "Whether it uses the provider's sandbox.",
             "$ref": "#/components/schemas/ConnectionEnvironment"
           },
           "enabled": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether it takes new payments."
           },
           "checkoutsPaused": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether checkout pages wait while renewals go on."
           },
           "credentials": {
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/CredentialState"
-            }
+            },
+            "description": "Which credentials are set."
           },
           "settings": {
-            "type": "object"
+            "type": "object",
+            "description": "The provider's settings."
           },
           "currencies": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The currencies routed to it."
           },
           "notificationUrl": {
             "type": "string",
+            "description": "Where the provider sends its notifications; enter it in the provider's panel.",
+            "format": "uri"
+          },
+          "paymentLinkUrl": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a merchant of record: the page its own payment links open; enter it in the provider's panel. None for others.",
             "format": "uri"
           },
           "lastTest": {
@@ -8788,6 +8914,7 @@
                 "type": "null"
               },
               {
+                "description": "The last test of the credentials.",
                 "$ref": "#/components/schemas/ConnectionTestResponse"
               }
             ]
@@ -8797,6 +8924,7 @@
               "null",
               "string"
             ],
+            "description": "When a test payment last passed.",
             "format": "date-time"
           },
           "verificationCharge": {
@@ -8805,16 +8933,19 @@
                 "type": "null"
               },
               {
+                "description": "How cards are saved without a purchase, where that takes a charge.",
                 "$ref": "#/components/schemas/VerificationCharge"
               }
             ]
           },
           "createdAt": {
             "type": "string",
+            "description": "When it was created.",
             "format": "date-time"
           },
           "updatedAt": {
             "type": "string",
+            "description": "When it last changed.",
             "format": "date-time"
           }
         }
@@ -10880,6 +11011,13 @@
         },
         "description": "A discount on an invoice, with what it took off in total."
       },
+      "InvoiceIssuer": {
+        "enum": [
+          "tahsil",
+          "provider"
+        ],
+        "description": "Who issued an invoice to the customer."
+      },
       "InvoiceItemResponse": {
         "required": [
           "id",
@@ -11282,6 +11420,7 @@
         "required": [
           "id",
           "number",
+          "issuedBy",
           "hostedInvoiceUrl",
           "customerId",
           "subscriptionId",
@@ -11333,14 +11472,17 @@
               "null",
               "string"
             ],
-            "description": "Assigned at finalization, such as `INV-2026-000123`."
+            "description": "Assigned at finalization, such as `INV-2026-000123`. For an invoice a merchant of record issued: its number\nthere, none until it has one."
+          },
+          "issuedBy": {
+            "$ref": "#/components/schemas/InvoiceIssuer"
           },
           "hostedInvoiceUrl": {
             "type": [
               "null",
               "string"
             ],
-            "description": "The page where the customer sees and pays the invoice (INV-24); none for drafts.",
+            "description": "The page where the customer sees and pays the invoice (INV-24); none for drafts. For an invoice a merchant of\nrecord issued, it leads to the provider's document or payment page.",
             "format": "uri"
           },
           "customerId": {
@@ -11697,6 +11839,29 @@
             ]
           }
         }
+      },
+      "ManagedByResponse": {
+        "required": [
+          "connection",
+          "provider",
+          "reference"
+        ],
+        "type": "object",
+        "properties": {
+          "connection": {
+            "type": "string",
+            "description": "The provider connection's key."
+          },
+          "provider": {
+            "type": "string",
+            "description": "The provider, such as `paddle`."
+          },
+          "reference": {
+            "type": "string",
+            "description": "The subscription's ID there."
+          }
+        },
+        "description": "The merchant of record that renews a subscription and collects for it."
       },
       "MeterAggregation": {
         "enum": [
@@ -13285,7 +13450,8 @@
           "voids",
           "findByReference",
           "notifications",
-          "idempotentCharges"
+          "idempotentCharges",
+          "merchantOfRecord"
         ],
         "type": "object",
         "properties": {
@@ -13321,9 +13487,12 @@
           },
           "idempotentCharges": {
             "type": "boolean"
+          },
+          "merchantOfRecord": {
+            "type": "boolean"
           }
         },
-        "description": "What a provider can do; values are snake_case names."
+        "description": "What a provider can do; values are snake_case names. A `merchantOfRecord` is the seller: it decides the tax,\nissues the invoices and renews the subscriptions."
       },
       "ProviderFieldResponse": {
         "required": [
@@ -14135,6 +14304,9 @@
           "late_success",
           "card_verification",
           "connection_test",
+          "sale_changed",
+          "provider_decision",
+          "chargeback",
           "other"
         ]
       },
@@ -14551,6 +14723,7 @@
           "id",
           "customerId",
           "status",
+          "managedBy",
           "currency",
           "items",
           "collectionMethod",
@@ -14591,6 +14764,17 @@
           },
           "status": {
             "$ref": "#/components/schemas/SubscriptionStatus"
+          },
+          "managedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The merchant of record that runs it; `null` when Tahsil does.",
+                "$ref": "#/components/schemas/ManagedByResponse"
+              }
+            ]
           },
           "currency": {
             "type": "string"

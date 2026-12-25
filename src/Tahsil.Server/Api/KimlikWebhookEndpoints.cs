@@ -6,6 +6,8 @@ namespace Tahsil.Server.Api;
 /// <summary>Where Kimlik sends its webhooks when the connector is on (KML-22): public, limited per address and to 64 KB bodies.</summary>
 internal static class KimlikWebhookEndpoints
 {
+    private const int MaxBodyBytes = 64 * 1024;
+
     public static IEndpointRouteBuilder MapKimlikWebhooks(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/webhooks/kimlik", ReceiveAsync).DisableAntiforgery().ExcludeFromDescription();
@@ -24,14 +26,14 @@ internal static class KimlikWebhookEndpoints
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         }
 
-        if (http.Request.ContentLength > ProviderNotificationEndpoints.MaxBodyBytes)
+        if (http.Request.ContentLength > MaxBodyBytes)
         {
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
         using var reader = new StreamReader(http.Request.Body);
         var body = await reader.ReadToEndAsync(http.RequestAborted);
-        if (body.Length > ProviderNotificationEndpoints.MaxBodyBytes)
+        if (body.Length > MaxBodyBytes)
         {
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }

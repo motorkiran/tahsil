@@ -13,7 +13,8 @@
     <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-4 mb-2">Time travel</MudText>
     <MudText Typo="Typo.body2" Class="mb-2">
         Moves the billing clock forward and runs everything that falls due on the way, in order: renewals, payment
-        attempts, retries and expiries. The clock never goes back.
+        attempts, retries and expiries. The clock never goes back. Subscriptions that a merchant of record runs stay in
+        real time, where their provider renews them.
     </MudText>
     <MudPaper Outlined Class="pa-4">
         <MudText id="billing-now">Billing time: <Moment Value="clock.Now" /> (@Offset(clock.OffsetSeconds) ahead of real time)</MudText>

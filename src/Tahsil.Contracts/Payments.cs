@@ -154,6 +154,16 @@ public enum RefundReason
     LateSuccess,
     CardVerification,
     ConnectionTest,
+
+    /// <summary>The customer bought something else at a merchant of record than what was offered; Tahsil gives it back by itself.</summary>
+    SaleChanged,
+
+    /// <summary>The merchant of record refunded it on its own.</summary>
+    ProviderDecision,
+
+    /// <summary>The customer's bank took the money back from the merchant of record.</summary>
+    Chargeback,
+
     Other,
 }
 

@@ -8,6 +8,7 @@
     <Project Path="src/Tahsil.Providers.Abstractions/Tahsil.Providers.Abstractions.csproj" />
     <Project Path="src/Tahsil.Providers.Craftgate/Tahsil.Providers.Craftgate.csproj" />
     <Project Path="src/Tahsil.Providers.Iyzico/Tahsil.Providers.Iyzico.csproj" />
+    <Project Path="src/Tahsil.Providers.Paddle/Tahsil.Providers.Paddle.csproj" />
     <Project Path="src/Tahsil.Providers.PayTR/Tahsil.Providers.PayTR.csproj" />
     <Project Path="src/Tahsil.Providers.Simulator/Tahsil.Providers.Simulator.csproj" />
     <Project Path="src/Tahsil.Providers.Stripe/Tahsil.Providers.Stripe.csproj" />

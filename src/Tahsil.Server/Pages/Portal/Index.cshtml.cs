@@ -38,10 +38,12 @@ public sealed class IndexModel(
             return Redirect(task);
         }
 
+        View = await Pages.WithManagedRenewalsAsync(View, cancellationToken);
         Notice = done switch
         {
             "plan" => localizer["Your plan change is confirmed."].Value,
             "default" => localizer["Your default card was changed."].Value,
+            "card" => localizer["Your card was updated."].Value,
             "cancel_scheduled" => localizer["Your subscription will end as you chose. We sent you a confirmation."].Value,
             "canceled" => localizer["Your subscription has ended. We sent you a confirmation."].Value,
             "kept" or "resumed" => localizer["Your subscription continues."].Value,

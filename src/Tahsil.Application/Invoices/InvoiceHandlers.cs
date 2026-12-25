@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tahsil.Application.Common;
+using Tahsil.Application.Connections;
 using Tahsil.Application.Coupons;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Contracts;
 using Tahsil.Domain.Auditing;
 using Tahsil.Domain.Common;
@@ -20,6 +22,7 @@ public sealed class CreateInvoiceHandler(
     InvoiceLines lines,
     InvoiceMapper mapper,
     Redemptions redemptions,
+    ProviderRegistry providers,
     IOptions<InvoiceOptions> options,
     BillingClock clock)
 {
@@ -40,6 +43,12 @@ public sealed class CreateInvoiceHandler(
         if (!Currency.TryGet(request.Currency, out _))
         {
             return Error.Validation("currency.unsupported", "The currency is not a supported ISO 4217 code.", "currency");
+        }
+
+        var collection = request.CollectionMethod.Map<Model.CollectionMethod>();
+        if (await InvoiceSaving.CollectionProblemAsync(context, providers, collection, request.Currency, cancellationToken) is { } notCollected)
+        {
+            return notCollected;
         }
 
         var metadata = Metadata.Validate(request.Metadata);
@@ -67,7 +76,6 @@ public sealed class CreateInvoiceHandler(
         }
 
         var now = clock.GetUtcNow();
-        var collection = request.CollectionMethod.Map<Model.CollectionMethod>();
         var created = Model.Invoice.CreateDraft(
             customer.Id,
             request.Currency,
@@ -130,6 +138,11 @@ public sealed class AddInvoiceLinesHandler(ITahsilDbContext context, IAuthorizer
             return Model.InvoiceErrors.NotFound;
         }
 
+        if (invoice.IsIssuedByProvider)
+        {
+            return Model.InvoiceErrors.IssuedByProvider;
+        }
+
         if (!invoice.IsDraft)
         {
             return Model.InvoiceErrors.NotDraft;
@@ -171,6 +184,11 @@ public sealed class RemoveInvoiceLineHandler(ITahsilDbContext context, IAuthoriz
             return Model.InvoiceErrors.NotFound;
         }
 
+        if (invoice.IsIssuedByProvider)
+        {
+            return Model.InvoiceErrors.IssuedByProvider;
+        }
+
         var customer = await context.Customers.AsNoTracking().SingleAsync(row => row.Id == invoice.CustomerId, cancellationToken);
         var now = clock.GetUtcNow();
         var removed = invoice.RemoveLine(lineId, customer.IsTaxExempt, now);
@@ -195,7 +213,13 @@ public sealed class RemoveInvoiceLineHandler(ITahsilDbContext context, IAuthoriz
 
 /// <summary>Drafts change their terms; finalized invoices only their legal invoice and metadata (INV §8, INV-23).</summary>
 public sealed class UpdateInvoiceHandler(
-    ITahsilDbContext context, IAuthorizer authorizer, IAuditLog audit, InvoiceMapper mapper, Redemptions redemptions, BillingClock clock)
+    ITahsilDbContext context,
+    IAuthorizer authorizer,
+    IAuditLog audit,
+    InvoiceMapper mapper,
+    Redemptions redemptions,
+    ProviderRegistry providers,
+    BillingClock clock)
 {
     public async Task<Result<Versioned<InvoiceResponse>>> HandleAsync(
         Guid id, UpdateInvoiceRequest request, IReadOnlyCollection<uint>? expectedVersions, CancellationToken cancellationToken)
@@ -217,9 +241,21 @@ public sealed class UpdateInvoiceHandler(
 
         var now = clock.GetUtcNow();
         var termsChange = request.CollectionMethod is not null || request.HasDaysUntilDue || request.HasMemo;
+        if (invoice.IsIssuedByProvider && (termsChange || request.HasCoupon || request.HasLegalInvoice))
+        {
+            // INV-33: only the application's metadata is Tahsil's to change.
+            return Model.InvoiceErrors.IssuedByProvider;
+        }
+
         if (termsChange)
         {
             var collection = request.CollectionMethod?.Map<Model.CollectionMethod>() ?? invoice.CollectionMethod;
+            if (request.CollectionMethod is not null
+                && await InvoiceSaving.CollectionProblemAsync(context, providers, collection, invoice.Currency, cancellationToken) is { } notCollected)
+            {
+                return notCollected;
+            }
+
             var updated = invoice.UpdateDraft(
                 collection,
                 request.HasDaysUntilDue ? request.DaysUntilDue : invoice.DaysUntilDue,
@@ -308,7 +344,7 @@ public sealed class DeleteInvoiceHandler(ITahsilDbContext context, IAuthorizer a
 
         if (!invoice.IsDraft)
         {
-            return Model.InvoiceErrors.InvalidState(invoice.Status, "deleted");
+            return invoice.IsIssuedByProvider ? Model.InvoiceErrors.IssuedByProvider : Model.InvoiceErrors.InvalidState(invoice.Status, "deleted");
         }
 
         if (invoice.AmountPaid != 0)
@@ -410,6 +446,11 @@ public sealed class SendInvoiceHandler(ITahsilDbContext context, IAuthorizer aut
         if (await context.FindInvoiceAsync(id, cancellationToken) is not { } invoice)
         {
             return Model.InvoiceErrors.NotFound;
+        }
+
+        if (invoice.IsIssuedByProvider)
+        {
+            return Model.InvoiceErrors.IssuedByProvider;
         }
 
         if (invoice.Status is not (Model.InvoiceStatus.Open or Model.InvoiceStatus.Uncollectible) || invoice.CollectionMethod != Model.CollectionMethod.SendInvoice)
@@ -523,7 +564,8 @@ public sealed class ListInvoicesHandler(ITahsilDbContext context, IAuthorizer au
 
         if (Text.Normalize(query.Number) is { } number)
         {
-            invoices = invoices.Where(invoice => invoice.Number == number);
+            // INV-32: the provider's number stands for the ones it issued.
+            invoices = invoices.Where(invoice => invoice.Number == number || (invoice.IssuedBy == Model.InvoiceIssuer.Provider && invoice.LegalInvoiceNumber == number));
         }
 
         if (query.InDunning)
@@ -546,6 +588,17 @@ public sealed class ListInvoicesHandler(ITahsilDbContext context, IAuthorizer au
 internal static class InvoiceSaving
 {
     public static readonly string[] LinesField = ["lines"];
+
+    /// <summary>
+    /// Why an invoice cannot be charged to a saved card (INV-34): the currency is routed to a merchant of record, which
+    /// keeps no cards for Tahsil's own invoices. They are sent for payment instead.
+    /// </summary>
+    public static async Task<Error?> CollectionProblemAsync(
+        ITahsilDbContext context, ProviderRegistry providers, Model.CollectionMethod collection, string currency, CancellationToken cancellationToken) =>
+        collection == Model.CollectionMethod.ChargeAutomatically
+        && await context.RoutedConnectionAsync(currency, cancellationToken) is { } routed && providers.IsMerchantOfRecord(routed)
+            ? Payments.PaymentErrors.NotTakenByConnection with { Field = "collectionMethod" }
+            : null;
 
     public static async Task<Result<Versioned<InvoiceResponse>>> SaveAsync(ITahsilDbContext context, Model.Invoice invoice, InvoiceMapper mapper, CancellationToken cancellationToken)
     {

@@ -16,7 +16,9 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         {
             // DOM-16: a payment collects an invoice or a checkout.
             table.HasCheckConstraint("ck_payments_subject", "invoice_id IS NOT NULL OR checkout_session_id IS NOT NULL OR portal_session_id IS NOT NULL");
-            table.HasCheckConstraint("ck_payments_amount", "amount > 0 OR (purpose = 'setup' AND amount = 0)");
+
+            // A charge of nothing exists only when a merchant of record's own credit paid it all (PAY-27).
+            table.HasCheckConstraint("ck_payments_amount", "amount > 0 OR (amount = 0 AND (purpose = 'setup' OR status = 'succeeded'))");
         });
         builder.Property(payment => payment.Id).ValueGeneratedNever();
         builder.Property(payment => payment.OutOfBand)
@@ -152,6 +154,9 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
 
         builder.HasOne<Payment>().WithMany().HasForeignKey(refund => refund.PaymentId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(refund => refund.Reference).IsUnique();
+
+        // What a merchant of record gave back on its own is recorded once (PAY-30).
+        builder.HasIndex(refund => new { refund.PaymentId, refund.ProviderRefundId }).IsUnique().HasFilter("reason IN ('provider_decision', 'chargeback')");
         builder.HasIndex(refund => new { refund.PaymentId, refund.Id });
         builder.HasIndex(refund => refund.ReconcileAt).HasFilter("status = 'processing'");
     }

@@ -4,6 +4,23 @@ All notable changes to Tahsil are recorded here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+Tahsil can now sell abroad through **Paddle**, a merchant of record: Paddle is the seller, takes care of the sales tax and the invoice, renews the subscription and retries failed payments, and Tahsil follows it. The connection is a **preview**: it is written from Paddle's documentation and tested against recorded exchanges and a stand-in for Paddle, and has not yet been run against Paddle itself. Nothing changes for the other providers.
+
+### Added
+
+- The Paddle connection (preview): one-time sales and subscriptions through Paddle's checkout over Tahsil's page, with the prices of Tahsil's catalog; renewals, trials with a card, failed and recovered payments; plan and quantity changes now or at the period's end, with Paddle's own preview; cancellation; card updates and invoices in the customer portal; refunds, which Paddle approves, and the refunds and chargebacks that Paddle decides on. The [guide](docs/guides/providers/paddle.md) says when to choose it, how to set it up and what it cannot do.
+- `managedBy` on subscriptions and their events: the merchant of record that runs a subscription, `null` when Tahsil does. `POST /api/v1/subscriptions/{id}/sync` (`Subscriptions.SyncAsync` in the SDK) reads such a subscription from its provider at once; Tahsil also does it on its own when a notification may have been lost.
+- `issuedBy` on invoices and their events: `tahsil` or `provider`. **An application that issues legal invoices from `invoice.paid` must skip the ones with `provider`** once a currency is routed to a merchant of record, because the customer already has the provider's invoice. Their `number` is the provider's, and `null` until it has one.
+- `merchantOfRecord` among the capabilities in `GET /api/v1/providers`, and `paymentLinkUrl` on provider connections: the public page `/pay/{connectionId}` that such a provider's own links open.
+- Attention items for what only an operator can settle with a merchant of record; the [runbook](docs/guides/operations/runbooks.md#an-attention-item-about-a-merchant-of-record) lists them.
+- `voidOpenInvoices` on `DELETE /api/v1/customers/{id}` voids the customer's open invoices, which otherwise stay owed.
+
+### Fixed
+
+- Deleting a customer who has billing history anonymized them but left their subscriptions running, so invoices kept being made for them. Their subscriptions now end at once, without a refund or a final invoice, their cards are removed, and their Kimlik plan ends with them. Customers anonymized by 0.1.0 may still have running subscriptions: cancel them.
+- A customer who was deleted while they were paying got the purchase; now nothing is created and the money goes back.
+- A payment that ended while the provider was still answering its start, such as when a notification was faster, showed the customer an error page.
+
 ### Changed
 
 - The server no longer logs every SQL statement by default, which flooded the logs because the workers poll the database. `Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command=Information` turns it back on.

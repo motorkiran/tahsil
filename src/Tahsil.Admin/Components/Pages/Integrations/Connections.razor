@@ -18,7 +18,7 @@
 <MudText Typo="Typo.body2" Class="mb-4">
     Customers pay each currency through the connection routed for it. Saved cards stay with the connection that saved them, so a disabled
     connection's renewals fail until it is enabled again. Credentials are stored encrypted and never shown. Enter each
-    connection's notification URL in the provider's merchant panel.
+    connection's notification URL, and its default payment link where it has one, in the provider's merchant panel.
 </MudText>
 
 <MudTable T="ConnectionResponse" Items="_connections" Dense id="connections">
@@ -34,6 +34,10 @@
         <MudTd DataLabel="Key">
             <code>@context.Key</code> @context.Name
             <br /><MudText Typo="Typo.caption" Class="notification-url">Notifications: <code>@context.NotificationUrl</code></MudText>
+            @if (context.PaymentLinkUrl is { } paymentLink)
+            {
+                <br /><MudText Typo="Typo.caption" Class="payment-link-url">Default payment link: <code>@paymentLink</code></MudText>
+            }
         </MudTd>
         <MudTd DataLabel="Provider">@context.Provider</MudTd>
         <MudTd DataLabel="Environment">@context.Environment.ToString().ToLowerInvariant()</MudTd>
@@ -71,7 +75,7 @@
             @if (Session.Has(TahsilPermissions.ConnectionsWrite))
             {
                 <MudButton Size="Size.Small" OnClick="() => TestAsync(context)" Class="test">Test</MudButton>
-                @if (context is { Enabled: true, Currencies.Count: > 0 })
+                @if (context is { Enabled: true, Currencies.Count: > 0, PaymentLinkUrl: null })
                 {
                     <MudButton Size="Size.Small" OnClick="() => RunTestPaymentAsync(context)" Class="test-payment">Run a test payment</MudButton>
                 }
@@ -175,7 +179,11 @@
     private async Task ToggleAsync(ConnectionResponse connection)
     {
         if (connection.Enabled && !await ConfirmAsync(
-            $"Disable {connection.Key}?", "It takes no new payments, and renewals of the cards it saved fail until it is enabled again.", "Disable"))
+            $"Disable {connection.Key}?",
+            connection.PaymentLinkUrl is null
+                ? "It takes no new payments, and renewals of the cards it saved fail until it is enabled again."
+                : "It takes no new sales. The subscriptions it runs go on: the provider keeps renewing them and charging their customers, and Tahsil keeps following.",
+            "Disable"))
         {
             return;
         }
@@ -192,7 +200,9 @@
     {
         var pause = !connection.CheckoutsPaused;
         if (pause && !await ConfirmAsync(
-            $"Pause checkouts on {connection.Key}?", "Customers cannot start payments on checkout pages until you resume; renewals of saved cards go on.", "Pause"))
+            $"Pause checkouts on {connection.Key}?", connection.PaymentLinkUrl is null
+                ? "Customers cannot start payments on checkout pages until you resume; renewals of saved cards go on."
+                : "Customers cannot buy on checkout pages until you resume; the subscriptions the provider runs go on.", "Pause"))
         {
             return;
         }

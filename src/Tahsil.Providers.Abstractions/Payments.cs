@@ -69,6 +69,9 @@ public sealed record StartRequest
 
     public string? Description { get; init; }
 
+    /// <summary>What is sold, set only for a merchant of record, which prices and bills it itself (ADP-21).</summary>
+    public Sale? Sale { get; init; }
+
     public required Uri ReturnUrl { get; init; }
 
     public required Uri CancelUrl { get; init; }
@@ -213,6 +216,15 @@ public sealed record PaymentOutcome
     public SavedCard? SavedCard { get; init; }
 
     public IReadOnlyDictionary<string, string> ProviderData { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>With a merchant of record: the charge behind the payment, with the amounts the provider decided (ADP-22).</summary>
+    public ManagedTransaction? Transaction { get; init; }
+
+    /// <summary>With a merchant of record: the subscription the payment started.</summary>
+    public ManagedSubscription? Subscription { get; init; }
+
+    /// <summary>What the customer paid for is not what Tahsil offered (PAY-29), with what differs; none when it is.</summary>
+    public string? SaleChanged { get; init; }
 
     public static PaymentOutcome Unknown(string? message = null) => new() { Status = PaymentStatus.Unknown, ProviderFailureMessage = message };
 

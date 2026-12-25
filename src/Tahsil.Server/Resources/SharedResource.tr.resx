@@ -646,4 +646,76 @@
   <data name="Expiry year" xml:space="preserve">
     <value>Son kullanma yılı</value>
   </data>
+  <data name="This order is sold by {0}, which processes the payment and issues your invoice." xml:space="preserve">
+    <value>Bu siparişin satıcısı {0}: ödemeyi o alır, faturanızı o düzenler.</value>
+  </data>
+  <data name="{0} buyer terms" xml:space="preserve">
+    <value>{0} alıcı koşulları</value>
+  </data>
+  <data name="{0} privacy notice" xml:space="preserve">
+    <value>{0} gizlilik bildirimi</value>
+  </data>
+  <data name="+ tax" xml:space="preserve">
+    <value>+ vergi</value>
+  </data>
+  <data name="Estimated total due now" xml:space="preserve">
+    <value>Şimdi ödenecek tahmini tutar</value>
+  </data>
+  <data name="Prices include taxes." xml:space="preserve">
+    <value>Fiyatlara vergiler dahildir.</value>
+  </data>
+  <data name="Tax is added at payment, depending on your country." xml:space="preserve">
+    <value>Vergi, ülkenize göre ödeme sırasında eklenir.</value>
+  </data>
+  <data name="You pay {0} now." xml:space="preserve">
+    <value>Şimdi {0} ödersiniz.</value>
+  </data>
+  <data name="You can cancel at any time: in your account, or with the link in the emails {0} sends you." xml:space="preserve">
+    <value>İstediğiniz zaman iptal edebilirsiniz: hesabınızdan ya da {0} tarafından gönderilen e-postalardaki bağlantıyla.</value>
+  </data>
+  <data name="What was paid did not match this order, so your payment is refunded. Please try again." xml:space="preserve">
+    <value>Yapılan ödeme bu siparişle eşleşmedi, bu yüzden ödemeniz iade ediliyor. Lütfen yeniden deneyin.</value>
+  </data>
+  <data name="This invoice cannot be paid online now. Please contact {0}." xml:space="preserve">
+    <value>Bu fatura şu anda çevrimiçi ödenemiyor. Lütfen {0} ile iletişime geçin.</value>
+  </data>
+  <data name="Payment" xml:space="preserve">
+    <value>Ödeme</value>
+  </data>
+  <data name="Update card" xml:space="preserve">
+    <value>Kartı güncelle</value>
+  </data>
+  <data name="Your card was updated." xml:space="preserve">
+    <value>Kartınız güncellendi.</value>
+  </data>
+  <data name="The card cannot be updated right now. Please try again in a few minutes." xml:space="preserve">
+    <value>Kart şu anda güncellenemiyor. Lütfen birkaç dakika sonra yeniden deneyin.</value>
+  </data>
+  <data name="Renews on {0}." xml:space="preserve">
+    <value>{0} tarihinde yenilenir.</value>
+  </data>
+  <data name="Paid with {0} •••• {1}" xml:space="preserve">
+    <value>Ödeme kartı: {0} •••• {1}</value>
+  </data>
+  <data name="card" xml:space="preserve">
+    <value>kart</value>
+  </data>
+  <data name="Cards of your subscriptions" xml:space="preserve">
+    <value>Aboneliklerinizin kartları</value>
+  </data>
+  <data name="The seller of these subscriptions keeps their cards." xml:space="preserve">
+    <value>Bu aboneliklerin kartlarını satıcısı saklar.</value>
+  </data>
+  <data name="{0} sold you this subscription and decides about refunds and withdrawals. The emails with its receipts say how to ask." xml:space="preserve">
+    <value>Bu aboneliği size {0} sattı; iade ve cayma kararlarını o verir. Nasıl başvuracağınız, makbuzlarını gönderdiği e-postalarda yazar.</value>
+  </data>
+  <data name="You see what changes, taxes included, before you confirm." xml:space="preserve">
+    <value>Onaylamadan önce neyin değişeceğini vergiler dahil olarak görürsünüz.</value>
+  </data>
+  <data name="Your card was declined, so your plan stays as it is. Update your card and try again." xml:space="preserve">
+    <value>Kartınız reddedildi, bu yüzden planınız değişmedi. Kartınızı güncelleyip yeniden deneyin.</value>
+  </data>
+  <data name="Invoices of subscriptions sold by {0} are its own. Change their details with the link in the emails with its receipts." xml:space="preserve">
+    <value>{0} tarafından satılan aboneliklerin faturalarını o düzenler. Bu faturalardaki bilgileri, makbuzlarını gönderdiği e-postalardaki bağlantıdan değiştirebilirsiniz.</value>
+  </data>
 </root>

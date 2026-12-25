@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Tahsil.Application.Common;
 using Tahsil.Application.Coupons;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Application.Notifications;
 using Tahsil.Application.Payments;
 using Tahsil.Contracts;
@@ -38,6 +39,7 @@ public sealed class UpdateSubscriptionHandler(
     Redemptions redemptions,
     Kimlik.KimlikPlanRule kimlikPlans,
     Usage.MeterRule meters,
+    ManagedRequests managed,
     IOptions<BillingOptions> billing,
     BillingClock clock)
 {
@@ -58,6 +60,11 @@ public sealed class UpdateSubscriptionHandler(
         if (request.HasScheduledChange && request.ScheduledChange is { ValueKind: not JsonValueKind.Null })
         {
             return SubscriptionErrors.Invalid("scheduledChange", "Only null, which drops the scheduled change, is accepted.");
+        }
+
+        if (await managed.RunsAsync(id, cancellationToken))
+        {
+            return await managed.UpdateAsync(id, request, metadata?.Value, expectedVersions, cancellationToken);
         }
 
         var now = clock.GetUtcNow();
@@ -315,6 +322,7 @@ public sealed class PreviewSubscriptionChangeHandler(
     SubscriptionChanges changes,
     SubscriptionPreviews previews,
     Redemptions redemptions,
+    ManagedRequests managed,
     IOptions<BillingOptions> billing,
     BillingClock clock)
 {
@@ -340,6 +348,11 @@ public sealed class PreviewSubscriptionChangeHandler(
         if (items.IsFailure)
         {
             return items.Error;
+        }
+
+        if (subscription.IsManaged)
+        {
+            return await managed.PreviewAsync(id, request, items.Value, cancellationToken);
         }
 
         var customer = await context.Customers.AsNoTracking().SingleAsync(row => row.Id == subscription.CustomerId, cancellationToken);
@@ -420,7 +433,7 @@ public sealed class PreviewSubscriptionChangeHandler(
 }
 
 /// <summary>The next renewal invoice of a subscription as things stand (SUB-24, INV §8).</summary>
-public sealed class UpcomingInvoiceHandler(ITahsilDbContext context, IAuthorizer authorizer, SubscriptionPreviews previews, BillingClock clock)
+public sealed class UpcomingInvoiceHandler(ITahsilDbContext context, IAuthorizer authorizer, SubscriptionPreviews previews, ManagedRequests managed, BillingClock clock)
 {
     public static readonly Error NoUpcoming = Error.NotFound("invoice.no_upcoming", "The subscription has no next renewal: it ended or ends with its current period.");
 
@@ -434,6 +447,12 @@ public sealed class UpcomingInvoiceHandler(ITahsilDbContext context, IAuthorizer
         if (await context.Subscriptions.AsNoTracking().Include(row => row.Items).SingleOrDefaultAsync(row => row.Id == subscriptionId, cancellationToken) is not { } subscription)
         {
             return SubscriptionErrors.NotFound;
+        }
+
+        if (subscription.IsManaged)
+        {
+            var provided = await managed.UpcomingAsync(subscription, cancellationToken);
+            return provided.IsFailure ? provided.Error : provided.Value is { } renewal ? renewal : NoUpcoming;
         }
 
         var customer = await context.Customers.AsNoTracking().SingleAsync(row => row.Id == subscription.CustomerId, cancellationToken);

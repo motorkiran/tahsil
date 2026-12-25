@@ -1,0 +1,7 @@
+@* Who the merchant is, at the foot of every page a customer pays on (CHK-30). *@
+@model Tahsil.Application.Checkout.MerchantOptions
+<footer class="merchant" id="merchant">
+    <p>@Model.LegalName@if (Model.MersisNumber is { } mersis) { <span> · MERSİS @mersis</span> }</p>
+    <p>@Model.Address</p>
+    <p>@Model.Phone · @Model.Email</p>
+</footer>

@@ -36,6 +36,15 @@ public abstract record NotificationUpdate
 
     /// <summary>The provider's card updater changed a saved card's expiry or last four digits.</summary>
     public sealed record CardUpdated(string Token, SavedCard Details) : NotificationUpdate;
+
+    /// <summary>A charge a merchant of record made, as the signed notification describes it (ADP-24).</summary>
+    public sealed record TransactionChanged(ManagedTransaction Transaction) : NotificationUpdate;
+
+    /// <summary>A subscription a merchant of record runs, as the signed notification describes it.</summary>
+    public sealed record SubscriptionChanged(ManagedSubscription Subscription) : NotificationUpdate;
+
+    /// <summary>Money a merchant of record gave back without being asked by Tahsil.</summary>
+    public sealed record RefundedByProvider(ManagedRefund Details) : NotificationUpdate;
 }
 
 public sealed record NotificationResult

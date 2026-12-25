@@ -49,6 +49,43 @@ public sealed record InvoiceDiscount(
 /// <param name="DueDate">For <see cref="CollectionMethod.SendInvoice"/>: the end of the due day.</param>
 public sealed record InvoiceFinalization(string Number, CustomerSnapshot Snapshot, Func<Guid, byte[]>? EncryptTaxId, BalanceOutcome Balance, DateTimeOffset? DueDate);
 
+/// <summary>A line of an invoice a provider issued, with the provider's own amounts (INV-31).</summary>
+public sealed record ProviderInvoiceLine(
+    InvoiceLineType Type, string Description, int Quantity, long Amount, long Discount, long Tax, long Total, decimal? TaxPercentage, Guid? PriceId = null, Guid? ProductId = null);
+
+/// <summary>A charge of a merchant of record as its invoice says it (INV-29 to INV-32): copied, never computed.</summary>
+public sealed record ProviderInvoice
+{
+    public required Guid ConnectionId { get; init; }
+
+    /// <summary>The provider's transaction, which has one invoice (DOM-22).</summary>
+    public required string TransactionId { get; init; }
+
+    public required BillingReason Reason { get; init; }
+
+    public required string Currency { get; init; }
+
+    public required IReadOnlyList<ProviderInvoiceLine> Lines { get; init; }
+
+    public required long Subtotal { get; init; }
+
+    public long Discount { get; init; }
+
+    public long Tax { get; init; }
+
+    public required long Total { get; init; }
+
+    /// <summary>The provider's credit that paid part of the total; Tahsil's customer balance has no part in it.</summary>
+    public long Credit { get; init; }
+
+    public BillingPeriod? Period { get; init; }
+
+    public LegalInvoice? Legal { get; init; }
+
+    /// <summary>The version of the transaction, on the provider's clock.</summary>
+    public required DateTimeOffset VersionAt { get; init; }
+}
+
 /// <summary>
 /// What a customer owes, why, with discounts and tax (INV §2). A draft's lines and terms change freely and its totals
 /// follow them (INV-4); finalization freezes everything but the amounts paid and refunded (DOM-14), and <c>paid</c>
@@ -166,9 +203,140 @@ public sealed class Invoice : AggregateRoot
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>Who issued it (INV-29). A provider's has no number of Tahsil's; its own is the legal invoice's (INV-32).</summary>
+    public InvoiceIssuer IssuedBy { get; private init; }
+
+    /// <summary>For a provider's invoice: the merchant of record's connection.</summary>
+    public Guid? ConnectionId { get; private init; }
+
+    /// <summary>For a provider's invoice: the transaction it is a record of.</summary>
+    public string? ProviderTransactionId { get; private init; }
+
+    /// <summary>For a provider's invoice: the version of the transaction that was applied last.</summary>
+    public DateTimeOffset? ProviderVersionAt { get; private set; }
+
     public IReadOnlyList<InvoiceLine> Lines => _lines;
 
     public bool IsDraft => Status == InvoiceStatus.Draft;
+
+    public bool IsIssuedByProvider => IssuedBy == InvoiceIssuer.Provider;
+
+    /// <summary>The number people know the invoice by: Tahsil's, or the provider's for its own (INV-32).</summary>
+    public string? DisplayNumber => IsIssuedByProvider ? LegalInvoiceNumber : Number;
+
+    /// <summary>
+    /// The record of an invoice a merchant of record issued (INV-30): open from the start, with the provider's amounts.
+    /// Its payment settles it; Tahsil never collects it, reminds of it or chases it (DUN-14).
+    /// </summary>
+    public static Invoice Record(
+        Guid customerId, Guid? subscriptionId, ProviderInvoice issued, CustomerSnapshot customer, IReadOnlyDictionary<string, string> metadata, DateTimeOffset now)
+    {
+        var id = Guid.CreateVersion7(now);
+        var due = Math.Max(checked(issued.Total - issued.Credit), 0);
+        var invoice = new Invoice
+        {
+            Id = id,
+            IssuedBy = InvoiceIssuer.Provider,
+            ConnectionId = issued.ConnectionId,
+            ProviderTransactionId = issued.TransactionId,
+            ProviderVersionAt = issued.VersionAt,
+            CustomerId = customerId,
+            SubscriptionId = subscriptionId,
+            Status = InvoiceStatus.Open,
+            BillingReason = issued.Reason,
+            CollectionMethod = CollectionMethod.ChargeAutomatically,
+            Currency = issued.Currency,
+            PeriodStart = issued.Period?.Start,
+            PeriodEnd = issued.Period?.End,
+            Subtotal = issued.Subtotal,
+            DiscountTotal = issued.Discount,
+            TaxTotal = issued.Tax,
+            TotalExcludingTax = checked(issued.Total - issued.Tax),
+            Total = issued.Total,
+            AppliedBalance = issued.Credit,
+            AmountDue = due,
+            AmountRemaining = due,
+            CustomerSnapshot = customer,
+            LegalInvoiceNumber = issued.Legal?.Number,
+            LegalInvoiceDate = issued.Legal?.Date,
+            LegalInvoiceUrl = issued.Legal?.Url,
+            Metadata = metadata,
+            FinalizedAt = now,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        invoice._lines.AddRange(issued.Lines.Select((line, order) => InvoiceLine.Record(id, line, issued.Period, order, now)));
+        if (due == 0)
+        {
+            invoice.Status = InvoiceStatus.Paid;
+            invoice.PaidAt = now;
+        }
+
+        return invoice;
+    }
+
+    /// <summary>
+    /// Takes a later version of the provider's transaction: its number, once it has one (DOM-22), and how many attempts
+    /// to collect it have failed. Returns the attempts that are new, or none when the version is old news.
+    /// </summary>
+    public int? FollowProvider(DateTimeOffset versionAt, LegalInvoice? legal, int failedAttempts, DateTimeOffset now)
+    {
+        if (!IsIssuedByProvider)
+        {
+            throw new InvalidOperationException($"The invoice {Id} is Tahsil's own.");
+        }
+
+        if (versionAt < ProviderVersionAt)
+        {
+            return null;
+        }
+
+        var news = Math.Max(failedAttempts - AttemptCount, 0);
+        if (versionAt == ProviderVersionAt && news == 0)
+        {
+            return 0;
+        }
+
+        ProviderVersionAt = versionAt;
+        if (legal is not null)
+        {
+            (LegalInvoiceNumber, LegalInvoiceDate, LegalInvoiceUrl) = (legal.Number, legal.Date, legal.Url);
+        }
+
+        AttemptCount += news;
+        UpdatedAt = now;
+        return news;
+    }
+
+    /// <summary>The provider collected its invoice: <paramref name="charged"/> is what the customer paid it, and nothing is left.</summary>
+    public bool SettleByProvider(long charged, DateTimeOffset now)
+    {
+        if (!IsIssuedByProvider || Status != InvoiceStatus.Open)
+        {
+            return false;
+        }
+
+        AmountPaid = charged;
+        AmountRemaining = 0;
+        Status = InvoiceStatus.Paid;
+        PaidAt = now;
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>The provider gave its open invoice up.</summary>
+    public bool VoidByProvider(DateTimeOffset now)
+    {
+        if (!IsIssuedByProvider || Status != InvoiceStatus.Open)
+        {
+            return false;
+        }
+
+        Status = InvoiceStatus.Void;
+        VoidedAt = now;
+        UpdatedAt = now;
+        return true;
+    }
 
     public static Result<Invoice> CreateDraft(
         Guid customerId,
@@ -318,6 +486,11 @@ public sealed class Invoice : AggregateRoot
     /// <summary>Records or corrects the legal document of a finalized invoice that was not voided (INV-23).</summary>
     public Result SetLegalInvoice(LegalInvoice? legalInvoice, DateTimeOffset now)
     {
+        if (IsIssuedByProvider)
+        {
+            return InvoiceErrors.IssuedByProvider;
+        }
+
         if (Status is not (InvoiceStatus.Open or InvoiceStatus.Paid or InvoiceStatus.Uncollectible))
         {
             return InvoiceErrors.InvalidState(Status, "given a legal invoice");
@@ -390,7 +563,7 @@ public sealed class Invoice : AggregateRoot
     {
         if (!IsDraft)
         {
-            return InvoiceErrors.InvalidState(Status, "finalized");
+            return IsIssuedByProvider ? InvoiceErrors.IssuedByProvider : InvoiceErrors.InvalidState(Status, "finalized");
         }
 
         if (_lines.Count == 0)
@@ -441,6 +614,11 @@ public sealed class Invoice : AggregateRoot
     /// </summary>
     public Result<long> Void(DateTimeOffset now)
     {
+        if (IsIssuedByProvider)
+        {
+            return InvoiceErrors.IssuedByProvider;
+        }
+
         if (Status is not (InvoiceStatus.Open or InvoiceStatus.Uncollectible))
         {
             return InvoiceErrors.InvalidState(Status, "voided");
@@ -458,8 +636,12 @@ public sealed class Invoice : AggregateRoot
         return AppliedBalance;
     }
 
-    /// <summary>Whether a payment of this amount is still needed, so a success can be applied to the invoice.</summary>
-    public bool NeedsPayment(long amount) => Status is InvoiceStatus.Open or InvoiceStatus.Uncollectible && amount > 0 && amount <= AmountRemaining;
+    /// <summary>
+    /// Whether a payment of this amount is still needed, so a success can be applied to the invoice. A provider's
+    /// invoice never needs one of Tahsil's (INV-33).
+    /// </summary>
+    public bool NeedsPayment(long amount) =>
+        !IsIssuedByProvider && Status is InvoiceStatus.Open or InvoiceStatus.Uncollectible && amount > 0 && amount <= AmountRemaining;
 
     /// <summary>A payment reduced what is left to pay; at zero the invoice is paid (INV-15).</summary>
     public Result ApplyPayment(long amount, DateTimeOffset now)
@@ -580,6 +762,11 @@ public sealed class Invoice : AggregateRoot
     /// <summary>Stops collecting an open invoice; the debt stays payable (INV-17).</summary>
     public Result MarkUncollectible(DateTimeOffset now)
     {
+        if (IsIssuedByProvider)
+        {
+            return InvoiceErrors.IssuedByProvider;
+        }
+
         if (Status != InvoiceStatus.Open)
         {
             return InvoiceErrors.InvalidState(Status, "marked uncollectible");
@@ -669,6 +856,28 @@ public sealed class InvoiceLine
         TaxInclusive = draft.Tax?.Inclusive,
         PeriodStart = draft.PeriodStart,
         PeriodEnd = draft.PeriodEnd,
+        SortOrder = sortOrder,
+        CreatedAt = now,
+    };
+
+    /// <summary>A line with a provider's own amounts (INV-31).</summary>
+    internal static InvoiceLine Record(Guid invoiceId, ProviderInvoiceLine line, BillingPeriod? period, int sortOrder, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(now),
+        InvoiceId = invoiceId,
+        Type = line.Type,
+        PriceId = line.PriceId,
+        ProductId = line.ProductId,
+        Description = line.Description,
+        Quantity = line.Quantity,
+        Amount = line.Amount,
+        DiscountAmount = line.Discount,
+        TaxPercentage = line.TaxPercentage,
+        TaxInclusive = line.TaxPercentage is null ? null : line.Tax != 0 && line.Total == line.Amount - line.Discount,
+        TaxAmount = line.Tax,
+        Total = line.Total,
+        PeriodStart = line.Type == InvoiceLineType.OneTime ? null : period?.Start,
+        PeriodEnd = line.Type == InvoiceLineType.OneTime ? null : period?.End,
         SortOrder = sortOrder,
         CreatedAt = now,
     };

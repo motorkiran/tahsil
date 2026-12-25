@@ -92,7 +92,7 @@ public sealed class AdminScreensTests(TahsilServerFixture server)
         await using var admin = new AdminComponents(server, AdminRoles.Operator);
         var page = admin.Render<CustomerDetail>(parameters => parameters.Add(detail => detail.Id, customer));
 
-        page.WaitForElement("#portal-link").Click();
+        page.Press("#portal-link");
         admin.Dialogs.WaitForAssertion(() => admin.Dialogs.Find("#portal-return-url").GetAttribute("value").ShouldBe(TestConfiguration.PublicUrl));
         admin.Fill("Where the portal leads back to", "https://app.example.com/billing");
         admin.Confirm("Create link");
@@ -125,7 +125,7 @@ public sealed class AdminScreensTests(TahsilServerFixture server)
         var name = $"Key {Guid.CreateVersion7():N}";
         var page = admin.Render<ApiKeysPage>();
 
-        page.WaitForElement("#create-api-key").Click();
+        page.Press("#create-api-key");
         admin.Fill("Name", name);
         admin.Dialogs.WaitForAssertion(() => admin.Dialogs.FindComponents<MudBlazor.MudCheckBox<bool>>().ShouldNotBeEmpty());
         var customersRead = admin.Dialogs.FindComponents<MudBlazor.MudCheckBox<bool>>().Single(box => box.Instance.Label == TahsilPermissions.CustomersRead);
@@ -144,13 +144,13 @@ public sealed class AdminScreensTests(TahsilServerFixture server)
         var key = $"kdv-{Guid.CreateVersion7():N}"[..30];
         var page = admin.Render<TaxRates>();
 
-        page.WaitForElement("#create-tax-rate").Click();
+        page.Press("#create-tax-rate");
         admin.Fill("Key", key);
         admin.Fill("Name on invoices", "KDV");
         admin.Confirm("Create");
         admin.WaitForNotification("The tax rate was created.");
         page.WaitForAssertion(() => page.Markup.ShouldContain(key));
-        page.FindAll("tr").Single(row => row.TextContent.Contains(key)).QuerySelector("button.archive")!.Click();
+        page.Press(() => page.FindAll("tr").Single(row => row.TextContent.Contains(key)).QuerySelector("button.archive")!);
 
         admin.WaitForNotification("The tax rate was archived.");
         var rate = await server.QueryDatabaseAsync(context => context.TaxRates.SingleAsync(candidate => candidate.Key == key));
@@ -166,7 +166,7 @@ public sealed class AdminScreensTests(TahsilServerFixture server)
         var key = $"seats_{Guid.CreateVersion7():N}"[..30];
         var page = admin.Render<Meters>();
 
-        page.WaitForElement("#create-meter").Click();
+        page.Press("#create-meter");
         admin.Fill("Key", key);
         admin.Fill("Name on invoices", "Active users");
         var counts = admin.Dialogs.FindComponents<MudBlazor.MudSelect<MeterAggregation>>().Single();
@@ -176,7 +176,7 @@ public sealed class AdminScreensTests(TahsilServerFixture server)
         admin.Confirm("Create");
         admin.WaitForNotification("The meter was created.");
         page.WaitForAssertion(() => page.FindAll("tr").Single(row => row.TextContent.Contains(key)).TextContent.ShouldContain("The distinct values of user_id"));
-        page.FindAll("tr").Single(row => row.TextContent.Contains(key)).QuerySelector("button.archive")!.Click();
+        page.Press(() => page.FindAll("tr").Single(row => row.TextContent.Contains(key)).QuerySelector("button.archive")!);
 
         admin.WaitForNotification("The meter was archived.");
         var meter = await server.QueryDatabaseAsync(context => context.Meters.SingleAsync(candidate => candidate.Key == key));
@@ -191,20 +191,20 @@ public sealed class AdminScreensTests(TahsilServerFixture server)
         var productKey = $"pro-{Guid.CreateVersion7():N}"[..30];
         await using var admin = new AdminComponents(server);
         var products = admin.Render<Products>();
-        products.WaitForElement("#create-product").Click();
+        products.Press("#create-product");
         admin.Fill("Key", productKey);
         admin.Fill("Name", "Pro");
         admin.Confirm("Create");
         admin.WaitForNotification("The product was created.");
 
         var page = admin.Render<ProductDetail>(parameters => parameters.Add(detail => detail.Key, productKey));
-        page.WaitForElement("#create-price").Click();
+        page.Press("#create-price");
         admin.Fill("Name", "Monthly");
         admin.Fill("Amount", "299.9");
         admin.Confirm("Add");
         admin.WaitForNotification("The price was added.");
         page.WaitForAssertion(() => page.Markup.ShouldContain("299.90 TRY"));
-        page.Find("button.set-key").Click();
+        page.Press("button.set-key");
         admin.Fill("Lookup key", $"{productKey}-monthly");
         admin.Confirm("Save");
 
@@ -227,17 +227,17 @@ public sealed class AdminScreensTests(TahsilServerFixture server)
         });
         await using var admin = new AdminComponents(server);
         var list = admin.Render<CustomersPage>();
-        list.WaitForElement("input#search").Change(externalId);
-        list.Find("#search-button").Click();
+        list.Enter("input#search", externalId);
+        list.Press("#search-button");
         list.WaitForAssertion(() => list.FindAll("#customers tbody tr").Count.ShouldBe(1));
 
         var detail = admin.Render<CustomerDetail>(parameters => parameters.Add(page => page.Id, id));
-        detail.WaitForElement("#edit-customer").Click();
+        detail.Press("#edit-customer");
         admin.Fill("Name", "Ayşe Yılmaz");
         admin.Confirm("Save");
         admin.WaitForNotification("The customer was saved.");
         detail.WaitForAssertion(() => detail.Find("h1").TextContent.ShouldBe("Ayşe Yılmaz"));
-        detail.Find("#delete-customer").Click();
+        detail.Press("#delete-customer");
         admin.Confirm("Delete");
 
         admin.WaitForNotification("The customer was deleted.");

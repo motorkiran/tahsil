@@ -81,6 +81,21 @@ since. Check the connector's settings and that Kimlik is reachable, and Kimlik's
 hours, and when an instance that runs the workers starts) puts Kimlik right. Drift that Kimlik reported is in the
 audit log as `kimlik.drift_corrected`.
 
+## An attention item about a merchant of record
+
+A merchant of record, such as [Paddle](../providers/paddle.md), runs its subscriptions itself, so some items ask you to
+look at its dashboard.
+
+| Item | What happened | Do |
+|---|---|---|
+| `sale_changed` | What was sold differs from what Tahsil offered, for example because someone changed the checkout in their browser. Nothing was delivered, and the money goes back. | Check that the refund went through |
+| `provider_sync_overdue` | A period ended days ago and the provider has told nothing | Test the connection and check the notification destination, then **Sync now** on the subscription |
+| `provider_cancel_failed` | A subscription that ended in Tahsil may still be charged at the provider | Cancel it in the provider's dashboard, today if you can |
+| `subscription_paused_at_provider` | The provider paused the subscription; Tahsil shows it as `past_due` | Resume or cancel it in the provider's dashboard |
+| `provider_items_unknown` | The subscription has an item there that is no price of Tahsil's | Change the plan in Tahsil, or remove the item in the provider's dashboard |
+| `provider_customer_conflict` | A customer's new email or name could not be passed on, because another customer shares the provider's record or has the address, or the provider had the record before | Change it in the provider's dashboard if it should change |
+| `chargeback`, `chargeback_reversed` | The customer's bank took a payment back, or returned it after a dispute | Decide whether the customer keeps the subscription; the refund stays recorded in both cases |
+
 ## Restore from a backup
 
 1. Restore the database, and make sure the master key of that time is configured.

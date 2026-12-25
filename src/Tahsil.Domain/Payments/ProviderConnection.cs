@@ -210,6 +210,12 @@ public sealed class ProviderCustomer
 
     public string Reference { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// Another customer of Tahsil's has the same provider customer: a merchant of record keeps one per email address
+    /// (DOM-24). Nothing may be looked up from the provider's customer back to Tahsil's.
+    /// </summary>
+    public bool IsShared { get; private init; }
+
     /// <summary>Non-secret adapter data.</summary>
     public IReadOnlyDictionary<string, string> Data { get; private set; } = new Dictionary<string, string>();
 
@@ -217,12 +223,23 @@ public sealed class ProviderCustomer
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
-    public static ProviderCustomer Create(Guid customerId, Guid connectionId, string reference, DateTimeOffset now) => new()
+    public static ProviderCustomer Create(Guid customerId, Guid connectionId, string reference, DateTimeOffset now, bool isShared = false) => new()
     {
         CustomerId = customerId,
         ConnectionId = connectionId,
         Reference = reference,
+        IsShared = isShared,
         CreatedAt = now,
         UpdatedAt = now,
     };
+
+    /// <summary>The customer is another one of the provider's from now on.</summary>
+    public void Follow(string reference, DateTimeOffset now)
+    {
+        if (Reference != reference)
+        {
+            Reference = reference;
+            UpdatedAt = now;
+        }
+    }
 }

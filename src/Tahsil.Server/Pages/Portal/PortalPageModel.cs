@@ -15,7 +15,7 @@ namespace Tahsil.Server.Pages.Portal;
 /// </summary>
 public abstract class PortalPageModel(PortalPages pages, RequestThrottle throttle, IOptions<MerchantOptions> merchant, IOptions<BillingOptions> billing) : HostedPageModel
 {
-    public PortalView View { get; private set; } = null!;
+    public PortalView View { get; protected set; } = null!;
 
     public string Token { get; private set; } = string.Empty;
 

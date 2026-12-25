@@ -32,6 +32,9 @@ public sealed class PaymentMethodModel(
 
     public string ConsentText => cards.ConsentText(View.Locale);
 
+    /// <summary>Whether there is a card with Tahsil, or a use for one: not when a merchant of record sold everything the customer has (PRT-14).</summary>
+    public bool ShowsOwnCards => View.Managed.Count == 0 || View.Cards.Count > 0 || Setup.IsAvailable || Setup.InvoiceUrl is not null;
+
     [BindProperty]
     public bool CardStorage { get; set; }
 
@@ -100,14 +103,7 @@ public sealed class PaymentMethodModel(
     public async Task<IActionResult> OnPostRemoveAsync(string token, CancellationToken cancellationToken) =>
         await LoadAsync(token, cancellationToken) ?? Changed(await cards.RemoveAsync(View.Session, Card, cancellationToken), null, "removed");
 
-    public CspSources GetCspSources() => new()
-    {
-        Scripts = Sources.Scripts,
-        Frames = Sources.Frames,
-        Connections = Sources.Connections,
-        Images = Sources.Images,
-        FormActions = Sources.FormActions,
-    };
+    public CspSources GetCspSources() => CspSources.From(Sources);
 
     private IActionResult Changed(Domain.Common.Result result, PortalFlow? task, string notice)
     {

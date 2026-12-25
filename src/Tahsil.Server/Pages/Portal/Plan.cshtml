@@ -9,7 +9,7 @@
 
 @if (Model.ErrorMessage is { } error)
 {
-    <p class="alert alert-error" role="alert" id="portal-error">@error</p>
+    <p class="alert alert-error" role="alert" id="portal-error">@error@if (Model.OffersCardUpdate) {<text> </text><a href="/portal/@Model.Token/subscriptions/@Model.Choices.Subscription.Id/card" id="update-card">@L["Update card"]</a>}</p>
 }
 
 @if (Model.Quote is { } quote)
@@ -35,6 +35,10 @@
             </tbody>
         </table>
         <p class="hint">@L["Amounts include taxes."]</p>
+        @if (Model.View.Managed.GetValueOrDefault(Model.Choices.Subscription.Id)?.Seller is { } seller)
+        {
+            <partial name="_Seller" model="seller" />
+        }
         <form method="post" asp-page-handler="Confirm" id="confirm-form">
             <input type="hidden" name="Price" value="@quote.Offer.PriceId" />
             <input type="hidden" name="Quantity" value="@quote.Quantity" />
@@ -56,7 +60,7 @@ else
             {
                 <label class="checkbox offer" data-price="@offer.PriceId">
                     <input type="radio" name="Price" value="@offer.PriceId" checked="@(offer.PriceId == Model.Price)" />
-                    <span>@offer.Name: @if (offer.AmountExcludingTax is { } excluding) { <span class="excluding-tax">@Model.Money(excluding, currency) @L["+ VAT"]</span> <span class="including-tax">(@Model.Money(offer.Amount, currency))</span> } else { @Model.Money(offer.Amount, currency) } (@offer.Recurrence)@if (offer.IsCurrent) { <span class="status">@L["Current plan"]</span> }</span>
+                    <span>@offer.Name: @if (offer.AmountExcludingTax is { } excluding) { <span class="excluding-tax">@Model.Money(excluding, currency) @L["+ VAT"]</span> <span class="including-tax">(@Model.Money(offer.Amount, currency))</span> } else { @Model.Money(offer.Amount, currency) @if (offer.TaxIsAdded) { <span class="excluding-tax">@L["+ tax"]</span> } } (@offer.Recurrence)@if (offer.IsCurrent) { <span class="status">@L["Current plan"]</span> }</span>
                 </label>
             }
         </fieldset>
@@ -78,7 +82,7 @@ else
                 <input type="text" id="promotion-code" name="PromotionCode" value="@Model.PromotionCode" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" />
             </div>
         }
-        <p class="hint">@L["Prices include taxes. You see what changes before you confirm."]</p>
+        <p class="hint">@(Model.Choices.Offers.Any(offer => offer.TaxIsAdded) ? L["You see what changes, taxes included, before you confirm."] : L["Prices include taxes. You see what changes before you confirm."])</p>
         <button class="button" type="submit" id="preview-change">@L["Continue"]</button>
     </form>
 }

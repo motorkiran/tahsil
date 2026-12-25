@@ -6,7 +6,9 @@ namespace Tahsil.Application.Common;
 /// </summary>
 public interface IOutbox
 {
-    void Enqueue<TMessage>(TMessage message)
+    /// <param name="message">What to deliver.</param>
+    /// <param name="after">How long to wait before the first delivery.</param>
+    void Enqueue<TMessage>(TMessage message, TimeSpan after = default)
         where TMessage : class;
 }
 

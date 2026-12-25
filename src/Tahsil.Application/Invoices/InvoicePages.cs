@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tahsil.Application.Checkout;
 using Tahsil.Application.Common;
+using Tahsil.Application.Connections;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Application.Payments;
 using Tahsil.Domain.Common;
 using Tahsil.Domain.Invoices;
@@ -14,6 +16,7 @@ namespace Tahsil.Application.Invoices;
 public sealed record TaxBreakdown(decimal Percentage, bool Inclusive, long Taxable, long Tax);
 
 /// <summary>A finalized invoice as its hosted page shows it (INV-25, INV-26).</summary>
+/// <remarks><c>TakesCard</c> is off while the currency is routed to a merchant of record (INV-34).</remarks>
 public sealed record InvoicePageView(
     Invoice Invoice,
     string Locale,
@@ -22,7 +25,8 @@ public sealed record InvoicePageView(
     IReadOnlyList<Payment> Payments,
     IReadOnlyList<Refund> Refunds,
     BankTransferOptions? BankTransfer,
-    bool CanPay);
+    bool CanPay,
+    bool TakesCard);
 
 public sealed record InvoicePaymentReturn(bool Paid, string? FailureCode);
 
@@ -35,6 +39,8 @@ public sealed class InvoicePages(
     InvoiceLinks links,
     IPageCaller caller,
     CustomerPayments payments,
+    ProviderRegistry providers,
+    ProviderPages providerPages,
     IPublicUrls urls,
     IOptions<InvoiceOptions> options,
     IOptions<ServerOptions> server)
@@ -76,8 +82,12 @@ public sealed class InvoicePages(
             paid,
             refunds,
             canPay ? options.Value.BankTransfer.GetValueOrDefault(invoice.Currency) : null,
-            canPay);
+            canPay,
+            canPay && !(await context.RoutedConnectionAsync(invoice.Currency, cancellationToken) is { } routed && providers.IsMerchantOfRecord(routed)));
     }
+
+    /// <summary>For an invoice a provider issued: where its address leads instead of the page (INV-33).</summary>
+    public Task<Result<Uri>> ProviderAddressAsync(Invoice invoice, CancellationToken cancellationToken) => providerPages.AddressOfAsync(invoice, cancellationToken);
 
     /// <summary>Starts a card payment of what is left of the invoice (INV-26, PAY-8).</summary>
     public async Task<Result<StartedPayment>> PayAsync(string token, Invoice invoice, IPAddress? ipAddress, CancellationToken cancellationToken)

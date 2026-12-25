@@ -32,7 +32,11 @@ public sealed record CheckoutSubscriptionData
     /// <summary>The end of the trial; takes precedence over <c>trialDays</c>.</summary>
     public DateTimeOffset? TrialEnd { get; init; }
 
-    public PaymentMethodCollectionMode PaymentMethodCollection { get; init; } = PaymentMethodCollectionMode.IfRequired;
+    /// <summary>
+    /// Whether a trial collects a card, <c>if_required</c> by default. A merchant of record always needs one, so a
+    /// trial sold through it collects a card unless <c>if_required</c> is asked for, which it refuses.
+    /// </summary>
+    public PaymentMethodCollectionMode? PaymentMethodCollection { get; init; }
 
     /// <summary>
     /// For a connection that cannot save cards, whose subscriptions are invoiced: days from an invoice's finalization

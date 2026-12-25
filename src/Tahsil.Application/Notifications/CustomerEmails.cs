@@ -3,7 +3,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Tahsil.Application.Checkout;
 using Tahsil.Application.Common;
+using Tahsil.Application.Connections;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Domain.Customers;
+using Tahsil.Domain.Invoices;
 using Tahsil.Domain.Notifications;
 
 namespace Tahsil.Application.Notifications;
@@ -52,17 +55,22 @@ public static class EmailModels
 /// <summary>
 /// Sends customer emails once per occurrence (NTF-12): the type's composer builds the email when it is sent, and an
 /// email turned off, without SMTP, without an address, or no longer applying is recorded as skipped (NTF-13, NTF-14).
+/// So is one that a merchant of record sends for its own sales (NTF-16).
 /// </summary>
 public sealed partial class CustomerEmailSender(
     ITahsilDbContext context,
     IEmailSender sender,
     IEmailTemplateRenderer templates,
     IEnumerable<ICustomerEmailComposer> composers,
+    ProviderRegistry providers,
     IOptions<NotificationOptions> notifications,
     IOptions<MerchantOptions> merchant,
     BillingClock clock,
     ILogger<CustomerEmailSender> logger) : IOutboxMessageHandler<SendCustomerEmail>
 {
+    /// <summary>What Tahsil still tells the customers of a merchant of record: nothing it says itself, and nothing about money due (NTF-16).</summary>
+    private static readonly string[] AlwaysOurs = [EmailTypes.SubscriptionCanceled, EmailTypes.SubscriptionUpdated, EmailTypes.PriceChange];
+
     public async Task HandleAsync(SendCustomerEmail message, CancellationToken cancellationToken)
     {
         if (await context.NotificationLogs.AnyAsync(log => log.OccurrenceKey == message.OccurrenceKey, cancellationToken))
@@ -71,6 +79,12 @@ public sealed partial class CustomerEmailSender(
         }
 
         var now = clock.GetUtcNow();
+        if (!AlwaysOurs.Contains(message.Type) && await IsProvidersAsync(message.SubjectId, cancellationToken))
+        {
+            await RecordAsync(NotificationLog.Skipped(message.Type, message.OccurrenceKey, null, "sent_by_provider", now), cancellationToken);
+            return;
+        }
+
         var composer = composers.Single(candidate => candidate.Type == message.Type);
         // A card trial's ending notice cannot be turned off (SUB-16).
         if (!notifications.Value.IsEnabled(message.Type) && message.Data?.GetValueOrDefault("mandatory") != "true")
@@ -103,6 +117,23 @@ public sealed partial class CustomerEmailSender(
         var rendered = await templates.RenderAsync(email.Template, email.Customer.Locale, email.Model, cancellationToken);
         await sender.SendAsync(new EmailMessage(email.Customer.Email, email.Customer.Name, rendered.Subject, rendered.Html, rendered.Text, []), cancellationToken);
         await RecordAsync(NotificationLog.Sent(message.Type, message.OccurrenceKey, email.Customer.Id, now), cancellationToken);
+    }
+
+    /// <summary>Whether a merchant of record sold what the email is about: a subscription, an invoice, a payment or a refund.</summary>
+    private async Task<bool> IsProvidersAsync(Guid subjectId, CancellationToken cancellationToken)
+    {
+        if (await context.Subscriptions.AnyAsync(row => row.Id == subjectId && row.ManagedByConnectionId != null, cancellationToken)
+            || await context.Invoices.AnyAsync(row => row.Id == subjectId && row.IssuedBy == InvoiceIssuer.Provider, cancellationToken))
+        {
+            return true;
+        }
+
+        var paymentId = await context.Refunds.Where(row => row.Id == subjectId).Select(row => (Guid?)row.PaymentId).SingleOrDefaultAsync(cancellationToken) ?? subjectId;
+        var connection = await context.Payments.Where(row => row.Id == paymentId)
+            .Join(context.ProviderConnections, payment => payment.ConnectionId, row => row.Id, (_, row) => row)
+            .AsNoTracking()
+            .SingleOrDefaultAsync(cancellationToken);
+        return connection is not null && providers.IsMerchantOfRecord(connection);
     }
 
     private async Task RecordAsync(NotificationLog log, CancellationToken cancellationToken)

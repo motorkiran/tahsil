@@ -4,7 +4,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Tahsil.Application.Common;
+using Tahsil.Application.Connections;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Domain.Auditing;
 using Tahsil.Domain.Customers;
 using Tahsil.Domain.Payments;
@@ -17,7 +19,7 @@ namespace Tahsil.Application.Payments;
 /// the customer's first card as the default, and the provider's customer reference kept for later payments.
 /// </summary>
 public sealed partial class SavedCards(
-    ITahsilDbContext context, ISecretEncryption encryption, IAuditLog audit, IOptions<BillingOptions> billing, ILogger<SavedCards> logger)
+    ITahsilDbContext context, ISecretEncryption encryption, IAuditLog audit, ProviderRegistry registry, IOptions<BillingOptions> billing, ILogger<SavedCards> logger)
 {
     private static readonly JsonSerializerOptions TokenJson = new(JsonSerializerDefaults.Web);
 
@@ -93,13 +95,23 @@ public sealed partial class SavedCards(
         return new SavedCardReference(token.ProviderCustomer, token.Token);
     }
 
-    /// <summary>Keeps the provider's customer for the customer and connection, as the adapter returned it.</summary>
+    /// <summary>
+    /// Keeps the provider's customer for the customer and connection, as the adapter returned it. The first one stays,
+    /// except at a merchant of record (DOM-24), which keeps one customer per email address: several of Tahsil's may have
+    /// the same one, and until something is bought another address means another one.
+    /// </summary>
     public async Task RememberProviderCustomerAsync(Guid customerId, Guid connectionId, string reference, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (!await context.ProviderCustomers.AnyAsync(row => row.CustomerId == customerId && row.ConnectionId == connectionId, cancellationToken)
-            && !context.ProviderCustomers.Local.Any(row => row.CustomerId == customerId && row.ConnectionId == connectionId))
+        var known = context.ProviderCustomers.Local.FirstOrDefault(row => row.CustomerId == customerId && row.ConnectionId == connectionId)
+            ?? await context.ProviderCustomers.SingleOrDefaultAsync(row => row.CustomerId == customerId && row.ConnectionId == connectionId, cancellationToken);
+        if (known is null)
         {
-            context.ProviderCustomers.Add(ProviderCustomer.Create(customerId, connectionId, reference, now));
+            var connection = await context.ProviderConnections.AsNoTracking().SingleAsync(row => row.Id == connectionId, cancellationToken);
+            context.ProviderCustomers.Add(ProviderCustomer.Create(customerId, connectionId, reference, now, registry.IsMerchantOfRecord(connection)));
+        }
+        else if (known.IsShared)
+        {
+            known.Follow(reference, now);
         }
     }
 

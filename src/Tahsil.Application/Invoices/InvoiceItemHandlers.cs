@@ -42,6 +42,12 @@ public sealed class CreateInvoiceItemHandler(
                 return InvoiceItemErrors.Invalid("subscription", "The subscription is not a running subscription of the customer.");
             }
 
+            if (subscription.IsManaged)
+            {
+                // INV-35: the provider bills the subscription, so no invoice of Tahsil's would ever take the item.
+                return Model.InvoiceErrors.NotSupportedByProvider;
+            }
+
             if (subscription.Currency != request.Currency)
             {
                 return InvoiceItemErrors.Invalid("currency", $"The subscription bills in {subscription.Currency}.");

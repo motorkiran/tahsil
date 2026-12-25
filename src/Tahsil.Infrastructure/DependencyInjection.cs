@@ -191,6 +191,7 @@ public static class DependencyInjection
         AddHostedSingleton<RefundReconciliationWorker>(services);
         AddHostedSingleton<ProviderNotificationWorker>(services);
         AddHostedSingleton<ProviderNotificationCleanup>(services);
+        AddHostedSingleton<ProviderSyncWorker>(services);
         AddHostedSingleton<PaymentMethodExpiryWorker>(services);
         AddHostedSingleton<CheckoutExpiryWorker>(services);
         AddHostedSingleton<SubscriptionCycleWorker>(services);

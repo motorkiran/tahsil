@@ -32,6 +32,15 @@ public enum RefundReason
     /// <summary>An operator's test payment of a connection, refunded as soon as it is paid (ADP-18).</summary>
     ConnectionTest,
     Other,
+
+    /// <summary>What the customer paid a merchant of record for is not what was offered (PAY-29).</summary>
+    SaleChanged,
+
+    /// <summary>A merchant of record gave the money back on its own (PAY-30).</summary>
+    ProviderDecision,
+
+    /// <summary>The customer's bank took the money back from the merchant of record (PAY-30).</summary>
+    Chargeback,
 }
 
 /// <summary>
@@ -108,6 +117,14 @@ public sealed class Refund : AggregateRoot
             CreatedAt = now,
             UpdatedAt = now,
         };
+    }
+
+    /// <summary>Money a merchant of record gave back without being asked by Tahsil (PAY-30): it is already done.</summary>
+    public static Refund ByProvider(Guid paymentId, long amount, string currency, RefundReason reason, string providerRefundId, DateTimeOffset now)
+    {
+        var refund = Create(paymentId, amount, currency, reason, null, Actor.System, now, now);
+        refund.Succeed(providerRefundId, RefundKind.Refund, now);
+        return refund;
     }
 
     public void Succeed(string? providerRefundId, RefundKind kind, DateTimeOffset now)

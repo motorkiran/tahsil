@@ -51,6 +51,10 @@ else
                 <option value="@CancellationFeedback.Other">@L["Another reason"]</option>
             </select>
         </div>
+        @if (Model.View.Managed.GetValueOrDefault(Model.Choices.Subscription.Id)?.Seller is { } seller)
+        {
+            <p class="hint" id="seller-refunds">@L["{0} sold you this subscription and decides about refunds and withdrawals. The emails with its receipts say how to ask.", seller.Name] <a href="@seller.TermsUrl" target="_blank" rel="noopener">@L["{0} buyer terms", seller.Name]</a></p>
+        }
         <button class="button button-danger" type="submit" id="confirm-cancel">@L["Cancel subscription"]</button>
     </form>
 }

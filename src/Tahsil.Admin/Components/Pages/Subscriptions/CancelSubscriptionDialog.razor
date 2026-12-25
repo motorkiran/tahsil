@@ -26,7 +26,14 @@
                         <MudSelectItem T="CancellationRefund" Value="CancellationRefund.LastPayment">The last payment in full</MudSelectItem>
                     </MudSelect>
                 }
-                <MudSwitch T="bool" @bind-Value="_invoiceNow" Label="Invoice the pending items now" Color="Color.Primary" />
+                @if (Provider is { } provider)
+                {
+                    <MudText Typo="Typo.caption" id="refund-approval">@provider makes the refund, and approves it first; that can take some days.</MudText>
+                }
+                else
+                {
+                    <MudSwitch T="bool" @bind-Value="_invoiceNow" Label="Invoice the pending items now" Color="Color.Primary" />
+                }
             }
         </MudStack>
     </DialogContent>
@@ -50,6 +57,10 @@
     /// <summary>Whether the administrator may refund (<c>tahsil.refunds:write</c>).</summary>
     [Parameter]
     public bool CanRefund { get; set; }
+
+    /// <summary>The merchant of record that runs the subscription, when Tahsil does not.</summary>
+    [Parameter]
+    public string? Provider { get; set; }
 
     private void Submit() => Dialog.Close(DialogResult.Ok(new CancelSubscriptionRequest
     {

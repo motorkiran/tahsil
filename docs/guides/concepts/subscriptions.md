@@ -53,3 +53,10 @@ A price increase for an individual customer must be scheduled at least `Tahsil:S
 A cancellation now can refund the unused time (`refund: prorated`), the latest payment or all of them, and bills
 any [usage](usage.md) and pending items on a final invoice. A cancellation that has not taken effect can be taken
 back (`/resume`). Customers can do all of this in the [portal](portal.md).
+
+## Subscriptions that a provider runs
+
+A subscription sold through a merchant of record, such as [Paddle](../providers/paddle.md), is renewed and collected by
+the provider, and Tahsil follows it. It has the same statuses and events; `managedBy` names the provider. Changes and
+cancellations made through Tahsil go to the provider first, and Tahsil's own renewals, dunning and test clock leave it
+alone.

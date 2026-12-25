@@ -25,6 +25,9 @@ public sealed class PlanModel(
 
     public string? ErrorMessage { get; private set; }
 
+    /// <summary>Whether the change failed for the card, which the provider that runs the subscription keeps (PRT-13).</summary>
+    public bool OffersCardUpdate { get; private set; }
+
     [BindProperty]
     public Guid Price { get; set; }
 
@@ -101,8 +104,11 @@ public sealed class PlanModel(
     {
         // Whether a code exists is not told (CPN §7).
         var limited = error.Code == CheckoutPageErrors.PromotionCodeRateLimited.Code;
+        var declined = error.Code == Domain.Subscriptions.SubscriptionErrors.ChangePaymentFailed.Code;
+        OffersCardUpdate = declined && View.Has(PortalFeatures.PaymentMethod);
         ErrorMessage = error.Code switch
         {
+            _ when declined => localizer["Your card was declined, so your plan stays as it is. Update your card and try again."],
             "portal.nothing_changes" => localizer["This is your current plan."],
             "portal.plan_not_offered" => localizer["This plan or quantity is not offered."],
             _ when limited => localizer["Too many codes were tried. Please try again later."],

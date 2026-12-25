@@ -170,7 +170,8 @@ public sealed class InvoiceFinalizer(
     /// <summary>What events about an invoice carry (EVT-1).</summary>
     internal static Dictionary<string, object?> Details(Invoice invoice) => new()
     {
-        ["number"] = invoice.Number,
+        ["number"] = invoice.DisplayNumber,
+        ["issuedBy"] = Wire(invoice.IssuedBy),
         ["total"] = invoice.Total,
         ["amountDue"] = invoice.AmountDue,
         ["amountPaid"] = invoice.AmountPaid,
@@ -180,6 +181,8 @@ public sealed class InvoiceFinalizer(
         ["subscriptionId"] = invoice.SubscriptionId,
         ["billingReason"] = System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(invoice.BillingReason.ToString()),
     };
+
+    internal static string Wire(InvoiceIssuer issuer) => System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(issuer.ToString());
 
     /// <summary>The end of the due day, <paramref name="days"/> days after finalization in the billing time zone.</summary>
     private static DateTimeOffset DueDate(DateTimeOffset finalizedLocal, int days, TimeZoneInfo zone)

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Tahsil.Application.Common;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Application.Subscriptions;
 using Tahsil.Contracts;
 
@@ -78,6 +79,13 @@ internal static class SubscriptionEndpoints
             .WithName("RemoveSubscriptionDiscount").WithSummary("Remove a subscription's discount")
             .WithDescription("Invoices created afterwards are not discounted; a draft still open drops the discount when it is finalized. The same as `PATCH` with `coupon: null`.")
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequirePermission(TahsilPermissions.SubscriptionsWrite);
+
+        subscriptions.MapPost("{id:guid}/sync", async (Guid id, ManagedRequests requests, HttpResponse response, CancellationToken cancellationToken) =>
+            (await requests.SyncAsync(id, cancellationToken)).ToOk(response))
+            .WithName("SyncSubscription").WithSummary("Read a subscription from the provider that runs it")
+            .WithDescription("For subscriptions with `managedBy`, which a merchant of record runs: reads their state and new payments from the provider now. Tahsil does this by itself, from the provider's notifications and at regular intervals.")
+            .ProducesValidationProblem().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .RequirePermission(TahsilPermissions.SubscriptionsWrite);
 
         subscriptions.MapPost("{id:guid}/preview", async (Guid id, UpdateSubscriptionRequest request, PreviewSubscriptionChangeHandler handler, CancellationToken cancellationToken) =>

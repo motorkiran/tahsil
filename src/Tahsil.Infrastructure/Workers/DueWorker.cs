@@ -39,6 +39,12 @@ internal abstract partial class DueWorker(
     /// <summary>The stable name of the worker, used for signals, logs and failure records.</summary>
     public abstract string Name { get; }
 
+    /// <summary>Whether what is due follows the billing clock; see <see cref="IRunnableWorker.FollowsBillingClock"/>.</summary>
+    public virtual bool FollowsBillingClock => true;
+
+    /// <summary>The time that decides what is due.</summary>
+    protected virtual DateTimeOffset Now => clock.GetUtcNow();
+
     /// <summary>Whether processing calls providers or other services, so items are leased instead of locked.</summary>
     protected abstract bool CallsOtherServices { get; }
 
@@ -160,7 +166,7 @@ internal abstract partial class DueWorker(
     {
         await using var scope = scopes.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<TahsilDbContext>();
-        var now = clock.GetUtcNow();
+        var now = Now;
 
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (await LockNextDueAsync(context, now, cancellationToken) is not { } id)
@@ -229,7 +235,7 @@ internal abstract partial class DueWorker(
                 await using var scope = scopes.CreateAsyncScope();
                 var context = scope.ServiceProvider.GetRequiredService<TahsilDbContext>();
                 await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-                await RecordFailureAsync(scope.ServiceProvider, context, id, clock.GetUtcNow(), exception, cancellationToken);
+                await RecordFailureAsync(scope.ServiceProvider, context, id, Now, exception, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return;
             }

@@ -6,6 +6,7 @@ using Tahsil.Application.Common;
 using Tahsil.Application.Connections;
 using Tahsil.Application.Customers;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Application.Payments;
 using Tahsil.Domain.Checkout;
 using Tahsil.Domain.Common;
@@ -41,7 +42,23 @@ public sealed record CheckoutView(
     bool CollectsAddress,
     CheckoutSubscriptionView? Subscription,
     string? Discount,
-    long VerificationCharge = 0);
+    long VerificationCharge = 0)
+{
+    /// <summary>For a merchant of record: who sells the order, instead of the merchant (CHK-35).</summary>
+    public CheckoutSeller? Seller { get; init; }
+
+    /// <summary>The kind of customer, for a page that does not ask for it.</summary>
+    public CustomerType CustomerType => Customer?.Type ?? Session.CustomerDetails?.Type ?? CustomerType.Individual;
+}
+
+/// <summary>A merchant of record as the page names it, and whether the prices contain the tax it will charge.</summary>
+/// <param name="Info">The seller's name and links.</param>
+/// <param name="TaxIncluded">Whether every price contains its tax; otherwise the seller adds it at payment, by country.</param>
+public sealed record CheckoutSeller(SellerInfo Info, bool TaxIncluded)
+{
+    public static CheckoutSeller Of(SellerInfo info, CheckoutQuote quote) =>
+        new(info, quote.Lines.Concat(quote.Recurring?.Period.Lines ?? []).All(line => line.TaxInclusive == true));
+}
 
 /// <summary>
 /// A subscription session's terms as the page states them (CHK-8, CHK-13): the plan, how often and how much renewals
@@ -90,6 +107,8 @@ public static class CheckoutPageErrors
 
     public static readonly Error CardNotSaved = Error.Validation("checkout.card_not_saved", "The card was not saved; try again.");
 
+    public static readonly Error SaleChanged = Error.Validation("checkout.sale_changed", "What was paid is not what was offered; the payment is given back.");
+
     /// <summary>Whatever the reason, so that the page does not reveal whether a code exists (CPN §7).</summary>
     public static readonly Error PromotionCodeRefused = Error.Validation("checkout.promotion_code_refused", "This code cannot be used.");
 
@@ -114,11 +133,13 @@ public sealed class CheckoutPages(
     ILegalDocumentRenderer renderer,
     LegalDocumentModels models,
     IAuditLog audit,
+    IOutbox outbox,
     CheckoutProtection protection,
     CheckoutCompletion completion,
     CheckoutDiscounts discounts,
     Coupons.Redemptions redemptions,
     PromotionCodeLimiter codeLimiter,
+    OpenSales sales,
     IPublicUrls urls,
     IOptions<CheckoutOptions> options,
     IOptions<CheckoutPageOptions> pageOptions,
@@ -128,6 +149,9 @@ public sealed class CheckoutPages(
     IOptions<ServerOptions> server,
     BillingClock clock)
 {
+    /// <summary>The type of the one legal document that stays the merchant's when someone else sells (CHK-35).</summary>
+    private const string PrivacyNotice = "privacy_notice";
+
     /// <summary>A completed session's page answers for this long, then it is gone (CHK-31).</summary>
     public static readonly TimeSpan CompletedPageLifetime = TimeSpan.FromHours(1);
 
@@ -163,6 +187,23 @@ public sealed class CheckoutPages(
             return null;
         }
 
+        if (registry.IsMerchantOfRecord(connection))
+        {
+            // CHK-35: the seller asks for the address and tax number itself, and gives its own terms.
+            return new CheckoutView(
+                session,
+                customer,
+                locale,
+                [.. Documents(session).Where(document => document.Session.Type == PrivacyNotice)],
+                sources.Of(connection),
+                CollectsAddress: false,
+                await SubscriptionViewAsync(session, locale, period => period.Subtotal, cancellationToken),
+                Discount: null)
+            {
+                Seller = CheckoutSeller.Of(provider.Descriptor.Seller!, session.Quote),
+            };
+        }
+
         var requiredFields = provider.Descriptor.CustomerData.CustomerPresent.Where(field => field.Fallback is null).Select(field => field.Field).ToHashSet();
         return new CheckoutView(
             session,
@@ -171,7 +212,7 @@ public sealed class CheckoutPages(
             Documents(session),
             sources.Of(connection),
             session.BillingDetailsCollection == BillingDetailsCollectionMode.Required || requiredFields.Contains(CustomerField.Address) || requiredFields.Contains(CustomerField.Phone),
-            await SubscriptionViewAsync(session, locale, cancellationToken),
+            await SubscriptionViewAsync(session, locale, period => period.Total, cancellationToken),
             await DiscountTextAsync(session, locale, cancellationToken),
             IsSetup(session) ? CardSetups.AmountFor(connection, provider, session.Currency) ?? 0 : 0);
     }
@@ -216,7 +257,8 @@ public sealed class CheckoutPages(
             view.Locale);
     }
 
-    private async Task<CheckoutSubscriptionView?> SubscriptionViewAsync(CheckoutSession session, string locale, CancellationToken cancellationToken)
+    private async Task<CheckoutSubscriptionView?> SubscriptionViewAsync(
+        CheckoutSession session, string locale, Func<CheckoutQuote, long> renewal, CancellationToken cancellationToken)
     {
         if (session.Subscription is not { } terms || session.Quote.Recurring is not { } recurring)
         {
@@ -235,7 +277,7 @@ public sealed class CheckoutPages(
         return new CheckoutSubscriptionView(
             string.Join(", ", products.Order(StringComparer.Ordinal)),
             Catalog.PriceDisplay.Recurrence(recurring.Interval.Map<Contracts.PriceInterval>(), recurring.IntervalCount, locale),
-            recurring.Period.Total,
+            renewal(recurring.Period),
             trialEnd,
             trialEnd ?? Domain.Money.BillingPeriods.Period(now, recurring.Interval, recurring.IntervalCount, 0, zone).End);
     }
@@ -259,6 +301,11 @@ public sealed class CheckoutPages(
             return CheckoutErrors.NotOpen;
         }
 
+        if (view.Seller is not null)
+        {
+            submission = AsKnown(view, submission);
+        }
+
         var details = Details(found, view, submission);
         if (details.IsFailure)
         {
@@ -267,9 +314,20 @@ public sealed class CheckoutPages(
 
         var documents = view.Documents.Where(document => document.Session.CustomerTypes.Contains(submission.Type)).ToList();
         if (documents.Any(document => document.Session.RequiresAcceptance && !submission.AcceptedDocuments.Contains(document.Session.Key))
-            || (SavesCard(found) && !submission.CardStorage))
+            || (view.Seller is null && SavesCard(found) && !submission.CardStorage))
         {
             return CheckoutPageErrors.ConsentRequired;
+        }
+
+        if (found.CustomerId is { } known)
+        {
+            // CHK-37: one open sale at a time. An earlier attempt that was paid meanwhile has completed the session.
+            caller.Use(new CustomerCaller(known, CustomerSessionKind.Checkout, found.Id));
+            await sales.CloseAsync(found.Id, cancellationToken);
+            if (await FindAsync(token, cancellationToken) is { Status: CheckoutStatus.Complete } completed)
+            {
+                return new CheckoutSubmitted(null, completed.SuccessUrlFor());
+            }
         }
 
         var written = await WriteAheadAsync(found.Id, details.Value, documents, submission, CardStorageText(view), cancellationToken);
@@ -291,6 +349,25 @@ public sealed class CheckoutPages(
             submission.IpAddress?.ToString(),
             cancellationToken);
         return started.IsFailure ? started.Error : new CheckoutSubmitted(started.Value, null);
+    }
+
+    /// <summary>
+    /// What a merchant of record's page does not ask for (CHK-35) stays as Tahsil has it: only the name and email are
+    /// the customer's to change there.
+    /// </summary>
+    private CheckoutSubmission AsKnown(CheckoutView view, CheckoutSubmission submission)
+    {
+        var given = view.Session.CustomerDetails;
+        return submission with
+        {
+            Type = view.CustomerType,
+            TaxId = view.Customer is { } known ? customers.ToResponse(known).TaxId : null,
+            TaxOffice = view.Customer?.TaxOffice,
+            Address = view.Customer is { } located ? located.Address : given?.Address,
+            Phone = view.Customer is { } reached ? reached.Phone : given?.Phone,
+            ImmediateStart = false,
+            CardStorage = false,
+        };
     }
 
     /// <summary>Whether submitting saves a card without a purchase: a setup session, or a trial that collects a card (CHK-14).</summary>
@@ -399,6 +476,15 @@ public sealed class CheckoutPages(
             return new CheckoutReturn(CheckoutReturnState.Complete, session.SuccessUrlFor(), null);
         }
 
+        if (payment is { Status: Domain.Payments.PaymentStatus.Succeeded, ConnectionId: { } connectionId }
+            && registry.IsMerchantOfRecord(await context.ProviderConnections.AsNoTracking().SingleAsync(row => row.Id == connectionId, cancellationToken)))
+        {
+            // PAY-29, CHK-4: paid, and yet nothing was sold; the money goes back.
+            var changed = await context.AttentionItems.AsNoTracking().AnyAsync(
+                item => item.Kind == AttentionKind.SaleChanged && item.SubjectId == payment.Id, cancellationToken);
+            return new CheckoutReturn(CheckoutReturnState.Failed, null, changed ? CheckoutPageErrors.SaleChanged.Code : Kimlik.KimlikPlanRule.Conflict.Code);
+        }
+
         return payment.Status switch
         {
             Domain.Payments.PaymentStatus.Succeeded when payment.Purpose == PaymentPurpose.Setup && payment.PaymentMethodId is null =>
@@ -425,7 +511,7 @@ public sealed class CheckoutPages(
     {
         var company = submission.Type == CustomerType.Company;
         if (string.IsNullOrWhiteSpace(submission.Email) || string.IsNullOrWhiteSpace(submission.Name)
-            || (company && (string.IsNullOrWhiteSpace(submission.TaxId) || string.IsNullOrWhiteSpace(submission.TaxOffice)))
+            || (company && view.Seller is null && (string.IsNullOrWhiteSpace(submission.TaxId) || string.IsNullOrWhiteSpace(submission.TaxOffice)))
             || (view.CollectsAddress && (submission.Address is null || string.IsNullOrWhiteSpace(submission.Address.Line1) || string.IsNullOrWhiteSpace(submission.Address.City)
                 || string.IsNullOrWhiteSpace(submission.Phone))))
         {
@@ -478,6 +564,12 @@ public sealed class CheckoutPages(
         if (connection.CheckoutsPausedAt is not null)
         {
             return CheckoutErrors.Paused;
+        }
+
+        var managed = registry.IsMerchantOfRecord(connection);
+        if (managed && await NotSoldByProviderAsync(session, cancellationToken) is { } notSold)
+        {
+            return notSold;
         }
 
         var customer = await CustomerAsync(session, details, now, cancellationToken);
@@ -548,7 +640,7 @@ public sealed class CheckoutPages(
             context.ConsentRecords.Add(ConsentRecord.Create(customer.Value.Id, ConsentType.Marketing, text, evidence, submission.IpAddress, submission.UserAgent, now, session.Id));
         }
 
-        if (session.Subscription is { NeedsPayment: false })
+        if (session.Subscription is { NeedsPayment: false } && !managed)
         {
             await completion.CompleteTrialAsync(session, customer.Value.Id, now, cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
@@ -556,17 +648,20 @@ public sealed class CheckoutPages(
             return Result.Success<(Payment, ProviderConnection)?>(null);
         }
 
+        // A merchant of record keeps the card itself, under its own terms.
+        var savesCard = SavesCard(session) && !managed;
         ConsentRecord? cardStorage = null;
-        if (SavesCard(session))
+        if (savesCard)
         {
             cardStorage = ConsentRecord.Create(customer.Value.Id, ConsentType.CardStorage, cardStorageText, evidence, submission.IpAddress, submission.UserAgent, now, session.Id);
             context.ConsentRecords.Add(cardStorage);
         }
 
         // A setup saves a card for nothing now: for setup sessions and for a trial that collects a card (CHK-14). Without
-        // native support it charges the connection's verification amount, which is given back at once (ADP-15).
+        // native support it charges the connection's verification amount, which is given back at once (ADP-15). A
+        // merchant of record charges nothing for a trial either; otherwise its total depends on the tax (PAY-27).
         var setup = session.Mode == CheckoutMode.Setup || session.Subscription is { HasTrial: true };
-        long? setupAmount = setup && registry.Find(connection.Provider) is { } provider ? CardSetups.AmountFor(connection, provider, session.Currency) : 0;
+        long? setupAmount = setup && !managed && registry.Find(connection.Provider) is { } provider ? CardSetups.AmountFor(connection, provider, session.Currency) : 0;
         if (setupAmount is null)
         {
             return CheckoutErrors.NotSupportedByConnection("save cards without a payment");
@@ -577,10 +672,10 @@ public sealed class CheckoutPages(
             null,
             session.Id,
             connection.Id,
-            setup ? setupAmount.Value : session.Quote.AmountDue,
+            setup ? setupAmount.Value : managed ? session.Quote.Subtotal : session.Quote.AmountDue,
             session.Currency,
             setup ? PaymentPurpose.Setup : PaymentPurpose.Charge,
-            saveCard: SavesCard(session),
+            saveCard: savesCard,
             cardStorage?.Id,
             now + paymentOptions.Value.CustomerActionTimeout,
             new CustomerCaller(customer.Value.Id, CustomerSessionKind.Checkout, session.Id).ToActor(),
@@ -591,6 +686,28 @@ public sealed class CheckoutPages(
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (payment, connection);
+    }
+
+    /// <summary>
+    /// Why a merchant of record cannot sell a session that was created for another connection, before the currency was
+    /// routed anew (CHK-34); sessions created for one were checked then.
+    /// </summary>
+    private async Task<Error?> NotSoldByProviderAsync(CheckoutSession session, CancellationToken cancellationToken)
+    {
+        if (session.Mode == CheckoutMode.Setup)
+        {
+            return CheckoutErrors.NotSupportedByConnection("save cards without a payment");
+        }
+
+        if (session.CouponId is not null)
+        {
+            return CheckoutErrors.NotSupportedByConnection("take Tahsil's coupons");
+        }
+
+        var priceIds = session.Items.Select(item => item.PriceId).ToList();
+        return await context.Prices.AsNoTracking().AnyAsync(price => priceIds.Contains(price.Id) && price.UsageType == Domain.Catalog.UsageType.Metered, cancellationToken)
+            ? CheckoutErrors.NotSupportedByConnection("bill metered prices")
+            : null;
     }
 
     /// <summary>The session's customer with the submitted details, or a customer found or created for them (CHK-2).</summary>
@@ -645,6 +762,7 @@ public sealed class CheckoutPages(
                 Domain.Auditing.AuditSubject.Of(Domain.Auditing.AuditSubjects.Customer, customer.Id),
                 new Dictionary<string, object?> { ["changed"] = changed },
                 customerId: customer.Id);
+            await ProviderCustomers.QueueUpdateAsync(context, outbox, customer.Id, changed, cancellationToken);
         }
 
         return customer;
@@ -663,7 +781,7 @@ public sealed class CheckoutPages(
         "pre_information" => ConsentType.PreInformation,
         "distance_sales_contract" => ConsentType.DistanceSalesContract,
         "subscription_contract" => ConsentType.SubscriptionContract,
-        "privacy_notice" => ConsentType.PrivacyNoticeShown,
+        PrivacyNotice => ConsentType.PrivacyNoticeShown,
         _ => ConsentType.Custom,
     };
 }

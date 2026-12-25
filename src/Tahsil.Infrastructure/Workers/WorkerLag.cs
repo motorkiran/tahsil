@@ -29,8 +29,9 @@ public sealed class WorkerLag
     /// <summary>The lags of the last measurement; empty before the first.</summary>
     public IReadOnlyDictionary<string, TimeSpan> Lags => _lags;
 
-    internal void Record(IReadOnlyList<QueueDue> queues, DateTimeOffset now) =>
-        _lags = queues.ToDictionary(queue => queue.Queue, queue => queue.Due is { } due && due < now ? now - due : TimeSpan.Zero, StringComparer.Ordinal);
+    internal void Record(IReadOnlyList<QueueDue> queues, DateTimeOffset now, IReadOnlyList<QueueDue> realTimeQueues, DateTimeOffset realNow) =>
+        _lags = queues.Select(queue => (queue, now)).Concat(realTimeQueues.Select(queue => (queue, now: realNow)))
+            .ToDictionary(row => row.queue.Queue, row => row.queue.Due is { } due && due < row.now ? row.now - due : TimeSpan.Zero, StringComparer.Ordinal);
 }
 
 /// <summary>Measures <see cref="WorkerLag"/> every minute on instances that run the workers.</summary>
@@ -42,7 +43,9 @@ internal sealed partial class WorkerLagMonitor(
     public async Task MeasureAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
-        lag.Record(await DueQueues.OldestAsync(scope.ServiceProvider.GetRequiredService<TahsilDbContext>(), cancellationToken), clock.GetUtcNow());
+        var context = scope.ServiceProvider.GetRequiredService<TahsilDbContext>();
+        lag.Record(
+            await DueQueues.OldestAsync(context, cancellationToken), clock.GetUtcNow(), await DueQueues.OldestInRealTimeAsync(context, cancellationToken), time.GetUtcNow());
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

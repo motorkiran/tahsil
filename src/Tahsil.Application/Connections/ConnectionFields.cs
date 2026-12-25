@@ -97,6 +97,12 @@ internal static class ConnectionFields
         _ => JsonSerializer.SerializeToElement(value),
     };
 
+    /// <summary>What an adapter finds wrong with values that are fine on their own, as the error of that field.</summary>
+    public static Error Problem(ProviderDescriptor descriptor, FieldProblem problem) =>
+        descriptor.Credentials.Any(field => field.Key == problem.Key)
+            ? ConnectionErrors.InvalidCredential(problem.Key, problem.Message)
+            : ConnectionErrors.InvalidSetting(problem.Key, problem.Message);
+
     private static Result<IReadOnlyDictionary<string, string>> Validate(
         IReadOnlyList<FieldDefinition> fields, Dictionary<string, string> values, Func<string, string, Error> error)
     {

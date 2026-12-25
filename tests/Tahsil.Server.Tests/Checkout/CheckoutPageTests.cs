@@ -302,6 +302,36 @@ public sealed class CheckoutPageTests(TahsilServerFixture server)
     }
 
     [Fact]
+    [Trait("Requirement", "CUS-8")]
+    [Trait("Requirement", "PAY-14")]
+    public async Task ACustomerDeletedAtTheBank_GetsNothing_AndTheirMoneyBack()
+    {
+        await using var host = Host();
+        var session = await PaymentSessionAsync(host, "tr");
+        using var browser = Open(host);
+        using var submitted = await SubmitAsync(browser, session.Url!, Form("ayse@example.com", "Ayşe", ["pre-information", "distance-sales"]));
+        var token = await SimulatorTokenAsync(submitted);
+        var redirect = (await host.Services.GetRequiredService<SimulatorBank>().SubmitCardAsync(token, new CardEntryForm("4242424242424242", "12/30", "123", SaveCard: false), CancellationToken))
+            .ShouldBeOfType<CardPageResult.Redirect>();
+        using (var api = await host.CreateClientWithAsync(TahsilPermissions.CustomersWrite))
+        {
+            var customer = await QueryAsync(host, context => context.Customers.Select(row => row.Id).SingleAsync(CancellationToken));
+            using var deleted = await api.DeleteAsync(new Uri($"/api/v1/customers/{customer}", UriKind.Relative), CancellationToken);
+            deleted.StatusCode.ShouldBe(HttpStatusCode.OK, "a payment on its way is history");
+        }
+
+        using (var returned = await browser.GetAsync(redirect.Url, CancellationToken))
+        {
+            ((int)returned.StatusCode).ShouldBeLessThan(500);
+        }
+
+        await host.RunWorkersUntilIdleAsync();
+        var payment = await QueryAsync(host, context => context.Payments.SingleAsync(CancellationToken));
+        (payment.Status, payment.AmountRefunded).ShouldBe((PaymentStatus.Succeeded, payment.Amount));
+        (await QueryAsync(host, context => context.Invoices.CountAsync(CancellationToken))).ShouldBe(0);
+    }
+
+    [Fact]
     [Trait("Requirement", "ENG-18")]
     [Trait("Requirement", "DOM-10")]
     public async Task ASessionExpiring_WithAnAbandonedPayment_CancelsItFirst()

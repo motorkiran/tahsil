@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Tahsil.Application.Common;
 using Tahsil.Application.Connections;
 using Tahsil.Application.Invoices;
+using Tahsil.Application.MerchantsOfRecord;
 using Tahsil.Domain.Auditing;
 using Tahsil.Domain.Common;
 using Tahsil.Domain.Payments;
@@ -29,6 +30,9 @@ public sealed class RefundReconciliation(
 {
     private static readonly TimeSpan AttentionAfter = TimeSpan.FromDays(7);
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromDays(30);
+
+    /// <summary>A merchant of record may approve refunds by hand, which takes it days (PAY-31).</summary>
+    private static readonly TimeSpan ManagedAttentionAfter = TimeSpan.FromDays(14);
 
     public async Task ReconcileAsync(Guid refundId, CancellationToken cancellationToken)
     {
@@ -57,7 +61,7 @@ public sealed class RefundReconciliation(
                 return;
         }
 
-        if (now - refund.CreatedAt >= AttentionAfter)
+        if (now - refund.CreatedAt >= (registry.IsMerchantOfRecord(connection) ? ManagedAttentionAfter : AttentionAfter))
         {
             await RaiseAsync(refund.Id, AttentionKind.ReconciliationOverdue, stop: now - refund.CreatedAt >= GiveUpAfter, cancellationToken);
         }

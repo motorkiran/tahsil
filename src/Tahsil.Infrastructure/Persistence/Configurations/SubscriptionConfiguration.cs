@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Tahsil.Domain.Catalog;
 using Tahsil.Domain.Customers;
+using Tahsil.Domain.Payments;
 using Tahsil.Domain.Subscriptions;
 using Tahsil.Infrastructure.Persistence.Conventions;
 
@@ -28,6 +29,7 @@ internal sealed class SubscriptionConfiguration : IEntityTypeConfiguration<Subsc
         builder.Property(subscription => subscription.Metadata).HasMetadataColumn();
         builder.Ignore(subscription => subscription.TrialEnded);
         builder.Ignore(subscription => subscription.IsTerminal);
+        builder.Ignore(subscription => subscription.IsManaged);
 
         builder.HasMany(subscription => subscription.Items).WithOne().HasForeignKey(item => item.SubscriptionId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(subscription => subscription.Items).HasField("_items").UsePropertyAccessMode(PropertyAccessMode.Field);
@@ -36,6 +38,12 @@ internal sealed class SubscriptionConfiguration : IEntityTypeConfiguration<Subsc
         builder.HasOne<Customer>().WithMany().HasForeignKey(subscription => subscription.CustomerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<PaymentMethod>().WithMany().HasForeignKey(subscription => subscription.DefaultPaymentMethodId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Domain.Checkout.CheckoutSession>().WithMany().HasForeignKey(subscription => subscription.CheckoutSessionId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ProviderConnection>().WithMany().HasForeignKey(subscription => subscription.ManagedByConnectionId).OnDelete(DeleteBehavior.Restrict);
+
+        // DOM-21: what Tahsil decides for its own subscriptions, a merchant of record decides for the ones it runs.
+        builder.ToTable(table => table.HasCheckConstraint(
+            "ck_subscriptions_managed",
+            "managed_by_connection_id IS NULL OR (next_cycle_at IS NULL AND default_payment_method_id IS NULL AND discount_id IS NULL AND status NOT IN ('incomplete', 'incomplete_expired'))"));
 
         builder.HasIndex(subscription => subscription.NextCycleAt).HasFilter("next_cycle_at IS NOT NULL");
         builder.HasIndex(subscription => new { subscription.CustomerId, subscription.Id });
@@ -52,6 +60,24 @@ internal sealed class SubscriptionItemConfiguration : IEntityTypeConfiguration<S
         builder.HasOne<Price>().WithMany().HasForeignKey(item => item.PriceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(item => new { item.SubscriptionId, item.PriceId }).IsUnique();
         builder.HasIndex(item => item.PriceId);
+    }
+}
+
+internal sealed class ProviderSubscriptionConfiguration : IEntityTypeConfiguration<ProviderSubscription>
+{
+    public void Configure(EntityTypeBuilder<ProviderSubscription> builder)
+    {
+        builder.HasKey(provider => provider.SubscriptionId);
+        builder.Property(provider => provider.Reference).HasMaxLength(ProviderSubscription.ReferenceMaxLength);
+        builder.Property(provider => provider.Change)
+            .HasColumnType("jsonb")
+            .HasConversion(new JsonValueConverter<ProviderChange?>(), JsonValueConverter<ProviderChange?>.Comparer);
+        builder.HasOne<Subscription>().WithOne().HasForeignKey<ProviderSubscription>(provider => provider.SubscriptionId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<ProviderConnection>().WithMany().HasForeignKey(provider => provider.ConnectionId).OnDelete(DeleteBehavior.Restrict);
+
+        // The provider's notifications name its subscriptions.
+        builder.HasIndex(provider => new { provider.ConnectionId, provider.Reference }).IsUnique();
+        builder.HasIndex(provider => provider.SyncAt).HasFilter("sync_at IS NOT NULL");
     }
 }
 

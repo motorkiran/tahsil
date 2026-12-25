@@ -176,6 +176,7 @@ public sealed class UpdateCustomerHandler(
         if (changed.Count > 0)
         {
             audit.Record(AuditActions.CustomerUpdated, AuditSubject.Of(AuditSubjects.Customer, customer.Id), new Dictionary<string, object?> { ["changed"] = changed }, customerId: customer.Id);
+            await MerchantsOfRecord.ProviderCustomers.QueueUpdateAsync(context, outbox, customer.Id, changed, cancellationToken);
         }
 
         if (before.IsTaxExempt != after.IsTaxExempt)
@@ -304,20 +305,36 @@ public interface ICustomerHistory
 }
 
 /// <summary>
-/// Deletes a customer without billing history (CUS-7), or anonymizes one with it (CUS-8). Subscriptions, invoices
-/// and payment methods add their steps when they arrive.
+/// Deletes a customer without billing history (CUS-7), or anonymizes one with it (CUS-8): the subscriptions end and the
+/// cards are removed first, open invoices stay owed unless they are voided too, and what the invoices say is kept.
 /// </summary>
 public sealed class DeleteCustomerHandler(
-    ITahsilDbContext context, IAuthorizer authorizer, IAuditLog audit, IEnumerable<ICustomerHistory> histories, CustomerMapper mapper, BillingClock clock)
+    ITahsilDbContext context,
+    IAuthorizer authorizer,
+    IAuditLog audit,
+    IOutbox outbox,
+    IBillingLocks locks,
+    IRequestContext request,
+    IEnumerable<ICustomerHistory> histories,
+    Subscriptions.CustomerSubscriptions subscriptions,
+    InvoiceVoiding voiding,
+    CustomerMapper mapper,
+    BillingClock clock)
 {
     /// <returns>The anonymized customer, or <see langword="null"/> when the customer was deleted.</returns>
-    public async Task<Result<CustomerResponse?>> HandleAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<Result<CustomerResponse?>> HandleAsync(Guid id, bool voidOpenInvoices, CancellationToken cancellationToken)
     {
         if (authorizer.Require(TahsilPermissions.CustomersWrite) is { IsFailure: true } denied)
         {
             return denied.Error;
         }
 
+        if (voidOpenInvoices && authorizer.Require(TahsilPermissions.InvoicesWrite) is { IsFailure: true } cannotVoid)
+        {
+            return cannotVoid.Error;
+        }
+
+        await using var transaction = await context.BeginTransactionAsync(cancellationToken);
         if (await context.Customers.SingleOrDefaultAsync(customer => customer.Id == id, cancellationToken) is not { } customer)
         {
             return Model.CustomerErrors.NotFound;
@@ -331,10 +348,24 @@ public sealed class DeleteCustomerHandler(
 
         if (hasHistory)
         {
+            if (voidOpenInvoices)
+            {
+                await VoidOpenAsync(customer.Id, cancellationToken);
+            }
+
+            await subscriptions.EndAllAsync(customer.Id, Tahsil.Domain.Subscriptions.CancellationReason.CustomerDeleted, cancellationToken);
+            foreach (var method in await context.PaymentMethods
+                .Where(method => method.CustomerId == customer.Id && method.Status != Model.PaymentMethodStatus.Removed).ToListAsync(cancellationToken))
+            {
+                PaymentMethods.RemovePaymentMethodHandler.Remove(method, customer, audit, outbox, clock.GetUtcNow());
+            }
+
             customer.Anonymize(clock.GetUtcNow());
         }
         else
         {
+            // Sessions that were never paid say nothing worth keeping, and would keep the customer from being deleted.
+            context.CheckoutSessions.RemoveRange(await context.CheckoutSessions.Where(session => session.CustomerId == customer.Id).ToListAsync(cancellationToken));
             context.Customers.Remove(customer);
         }
 
@@ -349,7 +380,30 @@ public sealed class DeleteCustomerHandler(
             ["count"] = 1,
         });
         await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return hasHistory ? mapper.ToResponse(customer) : null;
+    }
+
+    /// <summary>
+    /// Forgives what the customer still owes. A partly paid invoice stays, and so do those a merchant of record issued,
+    /// which only follow the provider (CUS-21).
+    /// </summary>
+    private async Task VoidOpenAsync(Guid customerId, CancellationToken cancellationToken)
+    {
+        var open = await context.Invoices.AsNoTracking()
+            .Where(invoice => invoice.CustomerId == customerId && invoice.IssuedBy == Tahsil.Domain.Invoices.InvoiceIssuer.Tahsil
+                && (invoice.Status == Tahsil.Domain.Invoices.InvoiceStatus.Open || invoice.Status == Tahsil.Domain.Invoices.InvoiceStatus.Uncollectible))
+            .OrderBy(invoice => invoice.Id)
+            .Select(invoice => invoice.Id)
+            .ToListAsync(cancellationToken);
+        foreach (var id in open)
+        {
+            await locks.LockInvoiceAsync(id, cancellationToken);
+            if (await context.FindInvoiceAsync(id, cancellationToken) is { } invoice)
+            {
+                _ = await voiding.VoidAsync(invoice, request.Caller.ToActor(), clock.GetUtcNow(), cancellationToken);
+            }
+        }
     }
 }
 

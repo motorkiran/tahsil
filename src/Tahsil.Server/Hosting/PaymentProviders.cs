@@ -2,6 +2,7 @@ using Tahsil.Infrastructure.Providers;
 using Tahsil.Providers.Abstractions;
 using Tahsil.Providers.Craftgate;
 using Tahsil.Providers.Iyzico;
+using Tahsil.Providers.Paddle;
 using Tahsil.Providers.PayTR;
 using Tahsil.Providers.Stripe;
 
@@ -12,7 +13,8 @@ internal static class PaymentProviders
 {
     public static IServiceCollection AddPaymentProviders(this IServiceCollection services) =>
         services.AddProvider<CraftgateProvider>(CraftgateProvider.Key)
-            .AddProvider<IyzicoProvider>(IyzicoProvider.Key).AddProvider<PayTRProvider>(PayTRProvider.Key).AddProvider<StripeProvider>(StripeProvider.Key);
+            .AddProvider<IyzicoProvider>(IyzicoProvider.Key).AddProvider<PayTRProvider>(PayTRProvider.Key).AddProvider<StripeProvider>(StripeProvider.Key)
+            .AddProvider<PaddleProvider>(PaddleProvider.Key);
 
     /// <summary>
     /// The adapter and its client: no redirects (a provider API never redirects a payment call), and no client-wide

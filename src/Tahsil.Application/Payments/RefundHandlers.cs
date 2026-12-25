@@ -15,6 +15,11 @@ public sealed class CreateRefundHandler(IAuthorizer authorizer, Refunds refunds)
             return denied.Error;
         }
 
+        if (request.Reason is RefundReason.SaleChanged or RefundReason.ProviderDecision or RefundReason.Chargeback)
+        {
+            return RefundErrors.ReasonNotAllowed;
+        }
+
         var refund = await refunds.CreateAsync(request.Payment, request.Amount, request.Reason.Map<Model.RefundReason>(), request.Note, cancellationToken);
         return refund.IsFailure ? refund.Error : RefundMapper.ToResponse(refund.Value);
     }

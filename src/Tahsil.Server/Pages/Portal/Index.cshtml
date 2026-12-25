@@ -25,6 +25,7 @@
         <ul class="list">
             @foreach (var (subscription, upcoming, usage) in Model.View.Subscriptions)
             {
+                var managed = Model.View.Managed.GetValueOrDefault(subscription.Id);
                 <li class="subscription" data-id="@subscription.Id">
                     <div>
                         <strong class="plan">@string.Join(", ", subscription.Items.Select(item => item.Quantity is > 1 ? $"{item.Price.Product.Name} × {item.Quantity}" : item.Price.Product.Name))</strong>
@@ -47,6 +48,10 @@
                         {
                             <p class="hint renewal">@L["Renews on {0} for {1}, taxes included.", Model.Date(upcoming.PeriodStart ?? subscription.CurrentPeriodEnd), Model.Money(upcoming.Total, upcoming.Currency)]</p>
                         }
+                        else if (managed is not null && subscription.Status != SubscriptionStatus.PastDue)
+                        {
+                            <p class="hint renewal">@L["Renews on {0}.", Model.Date(subscription.CurrentPeriodEnd)]</p>
+                        }
                         @foreach (var used in usage)
                         {
                             <p class="hint usage">@L["{0}: {1} so far this period ({2})", used.Meter.Name, Model.Number(used.Quantity), Model.Money(used.Amount, used.Currency)]</p>
@@ -59,11 +64,23 @@
                         {
                             <p class="hint discount">@L["Discount: {0}", discount.Coupon.Name]</p>
                         }
+                        @if (managed is { CardLast4: { } last4 })
+                        {
+                            <p class="hint paid-with">@L["Paid with {0} •••• {1}", managed.CardBrand ?? L["card"].Value, last4]</p>
+                        }
+                        @if (managed?.Seller is { } seller)
+                        {
+                            <partial name="_Seller" model="seller" />
+                        }
                     </div>
                     <div class="actions">
                         @if (Model.View.Has(PortalFeatures.PlanChange) && subscription is { CancelAt: null, Status: SubscriptionStatus.Active or SubscriptionStatus.Trialing, Items: [{ Quantity: not null }] })
                         {
                             <a class="button button-secondary button-small change-plan" href="/portal/@Model.Token/subscriptions/@subscription.Id/change">@L["Change plan"]</a>
+                        }
+                        @if (Model.View.Has(PortalFeatures.PaymentMethod) && managed is not null)
+                        {
+                            <a class="button button-secondary button-small update-card" href="/portal/@Model.Token/subscriptions/@subscription.Id/card">@L["Update card"]</a>
                         }
                         @if (Model.View.Has(PortalFeatures.Cancel) && subscription is { CancelAt: null, Status: not SubscriptionStatus.Incomplete })
                         {
@@ -83,7 +100,7 @@
     </section>
 }
 
-@if (Model.View.Has(PortalFeatures.PaymentMethod))
+@if (Model.View.Has(PortalFeatures.PaymentMethod) && (Model.View.Cards.Count > 0 || Model.View.Managed.Count == 0 || Model.View.Managed.Count < Model.View.Subscriptions.Count))
 {
     <section id="payment-methods" aria-labelledby="payment-methods-title">
         <h2 id="payment-methods-title">@L["Payment method"]</h2>
@@ -119,7 +136,7 @@
             @foreach (var (invoice, url) in Model.View.Invoices)
             {
                 <li class="invoice-row" data-id="@invoice.Id">
-                    <span><a href="@url">@invoice.Number</a> <span class="hint">@(invoice.FinalizedAt is { } issued ? Model.Date(issued) : null)</span></span>
+                    <span><a href="@url">@invoice.DisplayNumber</a> <span class="hint">@(invoice.FinalizedAt is { } issued ? Model.Date(issued) : null)</span></span>
                     <span class="amount">@Model.Money(invoice.Total, invoice.Currency)</span>
                     <span class="status status-@invoice.Status.ToString().ToLowerInvariant()">@(invoice.Status == Tahsil.Domain.Invoices.InvoiceStatus.Paid ? L["Paid"] : L["Due"])</span>
                 </li>
@@ -146,8 +163,4 @@
     <p><a href="@returnUrl" id="return">@L["Return to {0}", Model.Merchant.DisplayName ?? string.Empty]</a></p>
 }
 
-<footer class="merchant" id="merchant">
-    <p>@Model.Merchant.LegalName@if (Model.Merchant.MersisNumber is { } mersis) { <span> · MERSİS @mersis</span> }</p>
-    <p>@Model.Merchant.Address</p>
-    <p>@Model.Merchant.Phone · @Model.Merchant.Email</p>
-</footer>
+<partial name="_Merchant" model="Model.Merchant" />
