@@ -4,6 +4,8 @@ All notable changes to Tahsil are recorded here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 Tahsil can now sell abroad through **Paddle**, a merchant of record: Paddle is the seller, takes care of the sales tax and the invoice, renews the subscription and retries failed payments, and Tahsil follows it. The connection is a **preview**: it is written from Paddle's documentation and tested against recorded exchanges and a stand-in for Paddle, and has not yet been run against Paddle itself. Nothing changes for the other providers.
 
 ### Added

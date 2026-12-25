@@ -1,5 +1,4 @@
 using System.Net;
-using Microsoft.EntityFrameworkCore;
 using Tahsil.Contracts;
 using Tahsil.Server.Tests.Checkout;
 using PaymentStatus = Tahsil.Contracts.PaymentStatus;
