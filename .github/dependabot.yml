@@ -30,3 +30,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # One pull request for all of them; CodeQL's init and analyze fail unless they have the same version.
+      actions:
+        patterns: ["*"]
