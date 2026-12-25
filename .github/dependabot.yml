@@ -13,6 +13,18 @@ updates:
         patterns: ["OpenTelemetry*"]
       testing:
         patterns: ["xunit*", "Shouldly", "Testcontainers*"]
+    # These follow the .NET version: their next major comes with the move to the next .NET. Security updates still arrive.
+    ignore:
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "EFCore.NamingConventions"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
