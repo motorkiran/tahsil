@@ -32,7 +32,7 @@ internal sealed class TestDbContext(string connectionString) : DbContext
 
     public static async Task<string> CreateDatabaseAsync(TahsilServerFixture server)
     {
-        var connectionString = server.NewDatabase("conventions");
+        var connectionString = await server.CreateEmptyDatabaseAsync("conventions");
         await using var context = new TestDbContext(connectionString);
         await context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
         return connectionString;

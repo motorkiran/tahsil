@@ -11,7 +11,7 @@ public sealed class MigrateCommandTests(TahsilServerFixture server)
     [Trait("Requirement", "OPS-4")]
     public async Task Migrate_AppliesMigrations_AndExits()
     {
-        var database = server.NewDatabase("migrate");
+        var database = await server.CreateEmptyDatabaseAsync("migrate");
         var start = new ProcessStartInfo("dotnet", [Path.Join(AppContext.BaseDirectory, "Tahsil.Server.dll"), "migrate"])
         {
             RedirectStandardOutput = true,

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -37,6 +38,7 @@ public sealed class TahsilServerFixture : WebApplicationFactory<Program>, IAsync
 
         // Starting the host migrates the database; tests begin once the instance reports ready.
         await WaitUntilReadyAsync(this);
+        await MigrateTemplateAsync();
     }
 
     /// <summary>Waits until <paramref name="factory"/> answers its readiness probe; also for hosts derived from this one.</summary>
@@ -57,7 +59,6 @@ public sealed class TahsilServerFixture : WebApplicationFactory<Program>, IAsync
         }
     }
 
-    /// <summary>A connection string for another database on the same server.</summary>
     /// <summary>
     /// A connection string for one of the tests' databases. Hundreds of hosts each get a pool of their own, so idle
     /// connections are closed within seconds instead of the default five minutes, before the server runs out of them.
@@ -70,8 +71,22 @@ public sealed class TahsilServerFixture : WebApplicationFactory<Program>, IAsync
             ConnectionPruningInterval = 1,
         }.ConnectionString;
 
-    /// <summary>A connection string for a database no other test uses; it is created by whoever connects first.</summary>
+    /// <summary>
+    /// A connection string for a database no other test uses. The host that connects first creates it, with the
+    /// migrations already applied (see <see cref="MigrateTemplateAsync"/>).
+    /// </summary>
     public string NewDatabase(string prefix) => ConnectionStringFor($"{prefix}_{Guid.CreateVersion7():N}");
+
+    /// <summary>Creates a database without any tables, for tests that fill one from the start.</summary>
+    public async Task<string> CreateEmptyDatabaseAsync(string prefix)
+    {
+        var name = $"{prefix}_{Guid.CreateVersion7():N}";
+        await using var connection = new NpgsqlConnection(_postgres.GetConnectionString());
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand($"CREATE DATABASE \"{name}\" TEMPLATE template0", connection);
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        return ConnectionStringFor(name);
+    }
 
     /// <summary>Runs <paramref name="action"/> with a fresh database context in its own scope.</summary>
     public async Task<T> QueryDatabaseAsync<T>(Func<TahsilDbContext, Task<T>> action)
@@ -105,6 +120,20 @@ public sealed class TahsilServerFixture : WebApplicationFactory<Program>, IAsync
     {
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Migrates PostgreSQL's template, which every new database is a copy of. Hundreds of tests start a host with a
+    /// database of its own; applying every migration each time took a fifth of the suite's time.
+    /// </summary>
+    private async Task MigrateTemplateAsync()
+    {
+        // PostgreSQL copies a template only while nobody is connected to it, so no connection may stay in a pool.
+        var template = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = "template1", Pooling = false };
+        await using var scope = Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<TahsilDbContext>().Database;
+        database.SetConnectionString(template.ConnectionString);
+        await database.MigrateAsync();
     }
 
     private static void Configure(
