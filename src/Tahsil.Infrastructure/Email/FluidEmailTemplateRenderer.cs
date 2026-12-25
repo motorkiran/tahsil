@@ -50,11 +50,11 @@ internal sealed class FluidEmailTemplateRenderer(IOptions<BrandingOptions> brand
         await source.RenderAsync(text, NullEncoder.Default, isolateContext: false);
 
         var layout = new TemplateContext(values);
-        layout.SetValue("content", html.GetValue("html").ToStringValue());
+        layout.SetValue("content", html.GetValue("html").ToStringValue(html));
         return new RenderedEmail(
-            text.GetValue("subject").ToStringValue().Trim(),
+            text.GetValue("subject").ToStringValue(text).Trim(),
             await Load("_layout.html.liquid")!.RenderAsync(layout, Encoder),
-            text.GetValue("text").ToStringValue().Trim());
+            text.GetValue("text").ToStringValue(text).Trim());
     }
 
     /// <summary>Parses a template, or says why it is invalid (NTF-9: overrides are checked at startup).</summary>
@@ -64,7 +64,7 @@ internal sealed class FluidEmailTemplateRenderer(IOptions<BrandingOptions> brand
     /// <summary>A template by file name: the operator's override in <c>Tahsil:Notifications:TemplatesPath</c>, else the built-in one.</summary>
     private IFluidTemplate? Load(string name) => _templates.GetOrAdd(name, resource =>
     {
-        if (notifications.Value.TemplatesPath is { } directory && Path.Combine(directory, resource) is var file && File.Exists(file))
+        if (notifications.Value.TemplatesPath is { } directory && Path.Join(directory, resource) is var file && File.Exists(file))
         {
             return Parse(file, File.ReadAllText(file));
         }

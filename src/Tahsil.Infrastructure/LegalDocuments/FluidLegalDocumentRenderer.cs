@@ -17,29 +17,25 @@ internal sealed class FluidLegalDocumentRenderer(IHostEnvironment environment) :
 
     // Data is HTML-encoded, but letters such as ş and ₺ stay as they are: records keep the text the customer read.
     private static readonly HtmlEncoder Encoder = HtmlEncoder.Create(UnicodeRanges.All);
-    private static readonly TemplateOptions Options = CreateOptions();
     private readonly ConcurrentDictionary<string, (string Source, IFluidTemplate Template)> _templates = new(StringComparer.Ordinal);
 
     public async Task<string> RenderAsync(LegalDocumentOptions document, string locale, IReadOnlyDictionary<string, object?> model, CancellationToken cancellationToken)
     {
         var path = LegalDocumentOptions.InLocale(document.Template, locale)
             ?? throw new InvalidOperationException($"The legal document '{document.Key}' has no template; it is a link.");
-        var context = new TemplateContext(model, Options);
+        var context = new TemplateContext(model);
         context.SetValue("locale", locale);
-        context.SetValue("title", LegalDocumentOptions.InLocale(document.Title, locale));
         context.SetValue("version", document.Version);
+        if (LegalDocumentOptions.InLocale(document.Title, locale) is { } title)
+        {
+            context.SetValue("title", title);
+        }
+
         return await Load(path, locale).Template.RenderAsync(context, Encoder);
     }
 
     public string? SourceOf(LegalDocumentOptions document, string locale) =>
         LegalDocumentOptions.InLocale(document.Template, locale) is { } path ? Load(path, locale).Source : null;
-
-    private static TemplateOptions CreateOptions()
-    {
-        var options = new TemplateOptions();
-        options.MemberAccessStrategy.IgnoreCasing = false;
-        return options;
-    }
 
     private (string Source, IFluidTemplate Template) Load(string path, string locale) => _templates.GetOrAdd($"{path}|{locale}", _ =>
     {
@@ -60,7 +56,7 @@ internal sealed class FluidLegalDocumentRenderer(IHostEnvironment environment) :
             return reader.ReadToEnd();
         }
 
-        var file = Path.IsPathRooted(path) ? path : Path.Combine(environment.ContentRootPath, path);
+        var file = Path.IsPathRooted(path) ? path : Path.Join(environment.ContentRootPath, path);
         return File.Exists(file) ? File.ReadAllText(file) : throw new InvalidOperationException($"The legal document template '{file}' does not exist.");
     }
 }

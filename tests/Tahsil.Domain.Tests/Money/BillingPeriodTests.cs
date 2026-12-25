@@ -56,7 +56,7 @@ public sealed class BillingPeriodTests
     [Trait("Requirement", "MNY-26")]
     [Trait("Requirement", "MNY-27")]
     public void Periods_GrowWithoutDrift_AndKeepTheAnchorsDay() =>
-        Gen.Select(Gen.DateTime[new DateTime(2020, 1, 1), new DateTime(2035, 12, 31)], Gen.Enum<PriceInterval>(), Gen.Int[1, 12], Gen.Int[0, 60], Gen.OneOfConst("UTC", "Europe/Istanbul", "Europe/Berlin", "America/New_York"))
+        Gen.Select(Gen.DateTime[new DateTime(2020, 1, 1), new DateTime(2035, 12, 31)], Gen.Enum<PriceInterval>(), Gen.Int[1, 12], Gen.Int[0, 60], Gen.OneOf("UTC", "Europe/Istanbul", "Europe/Berlin", "America/New_York"))
             .Sample((date, interval, count, n, zoneId) =>
             {
                 var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
